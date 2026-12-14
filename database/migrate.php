@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Core\Account;
 use App\Core\Database;
 
 if (PHP_SAPI !== 'cli') {
@@ -45,3 +46,13 @@ foreach (glob(__DIR__ . '/migrations/*.sql') as $file) {
 }
 
 echo $count === 0 ? "Database is up to date.\n" : "Done.\n";
+
+// The optional 'default_account' in config/local.php, for a login that exists as soon as the database does.
+try {
+    if ($message = Account::ensureDefault($pdo, $config)) {
+        echo $message . "\n";
+    }
+} catch (RuntimeException $e) {
+    fwrite(STDERR, 'Default account not created: ' . $e->getMessage() . "\n");
+    exit(1);
+}

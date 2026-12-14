@@ -10,6 +10,7 @@ require __DIR__ . '/helpers.php';
 $run = bin2hex(random_bytes(4));
 $email = "dash-{$run}@example.test";
 $scripted = "script-{$run}@example.test";
+$defaulted = "default-{$run}@example.test";
 
 try {
     [$owner, $token] = signUp($base, $email);
@@ -49,18 +50,41 @@ try {
     // The account script makes an approved owner who can log in straight away.
     $script = escapeshellarg(dirname(__DIR__) . '/bin/create-account.php');
     putenv('UNIVOTE_PASSWORD=Correct-horse-1');
-    exec(PHP_BINARY . " {$script} " . escapeshellarg($scripted) . ' "Script Org" 2>&1', $out, $code);
+    exec(escapeshellarg(PHP_BINARY) . " {$script} " . escapeshellarg($scripted) . ' "Script Org" 2>&1', $out, $code);
     check('the account script creates an account', $code === 0 && value($pdo, 'SELECT role FROM users WHERE email = ?', [$scripted]) === 'owner');
     $login = client($base);
     $r = $login('/login', ['_token' => $login('/login')['token'], 'email' => $scripted, 'password' => 'Correct-horse-1']);
     check('that account can log in and use the dashboard', str_ends_with($r['location'], '/dashboard') && $login('/dashboard')['status'] === 200);
     putenv('UNIVOTE_PASSWORD=short');
-    exec(PHP_BINARY . " {$script} " . escapeshellarg($scripted) . ' 2>&1', $out, $code);
+    exec(escapeshellarg(PHP_BINARY) . " {$script} " . escapeshellarg($scripted) . ' 2>&1', $out, $code);
     check('the account script refuses a weak password', $code === 1);
+
+    // The default account from the settings is made by migrate.php, once.
+    $migrate = function (array $default) use ($dir, $config): array {
+        $file = "{$dir}/default-account.php";
+        file_put_contents($file, '<?php return ' . var_export(['db' => $config['db'], 'default_account' => $default], true) . ';');
+        putenv("UNIVOTE_CONFIG={$file}"); // the child process inherits it, on Windows too
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/database/migrate.php') . ' 2>&1', $out, $code);
+        putenv('UNIVOTE_CONFIG');
+
+        return [$code, implode("\n", $out)];
+    };
+    [$code, $out] = $migrate(['email' => $defaulted, 'password' => 'Default-pass-1', 'organization' => 'Default Org']);
+    check('migrate creates the default account', $code === 0 && str_contains($out, 'created')
+        && value($pdo, 'SELECT o.status FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.email = ?', [$defaulted]) === 'approved');
+    $login = client($base);
+    $r = $login('/login', ['_token' => $login('/login')['token'], 'email' => $defaulted, 'password' => 'Default-pass-1']);
+    check('the default account can log in', str_ends_with($r['location'], '/dashboard'));
+    [$code, $out] = $migrate(['email' => $defaulted, 'password' => 'Another-pass-2']);
+    check('running migrate again keeps the account and its password', $code === 0 && str_contains($out, 'already exists')
+        && (int) value($pdo, 'SELECT COUNT(*) FROM users WHERE email = ?', [$defaulted]) === 1);
+    [$code] = $migrate(['email' => "weak-{$run}@example.test", 'password' => 'short']);
+    check('a default account with a weak password is refused', $code === 1 && value($pdo, 'SELECT COUNT(*) FROM users WHERE email = ?', ["weak-{$run}@example.test"]) == 0);
 } finally {
     putenv('UNIVOTE_PASSWORD');
     removeOrganization($pdo, $email);
     removeOrganization($pdo, $scripted);
+    removeOrganization($pdo, $defaulted);
 }
 
 finish();

@@ -8,7 +8,7 @@
 
 declare(strict_types=1);
 
-use App\Core\Audit;
+use App\Core\Account;
 use App\Core\Auth;
 use App\Core\Database;
 
@@ -55,29 +55,13 @@ if ($errors = Auth::passwordErrors($password, $confirmation)) {
 }
 
 $pdo = Database::connect($config['db']);
-$hash = password_hash($password, PASSWORD_DEFAULT);
 
-$stmt = $pdo->prepare('SELECT id, organization_id FROM users WHERE email = ?');
-$stmt->execute([$email]);
-if ($existing = $stmt->fetch()) {
-    $pdo->prepare('UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, NOW()), disabled_at = NULL WHERE id = ?')
-        ->execute([$hash, $existing['id']]);
-    $pdo->prepare('DELETE FROM login_attempts WHERE email = ?')->execute([$email]);
-    Audit::record($pdo, (int) $existing['organization_id'], (int) $existing['id'], 'user.password_reset', 'from the command line');
+if ($existing = Account::find($pdo, $email)) {
+    Account::resetPassword($pdo, $existing, $password);
     echo "{$email} already had an account. Its password is changed and it is enabled.\n";
     exit(0);
 }
 
-$pdo->beginTransaction();
-$slug = trim(substr((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($organization)), 0, 70), '-') ?: 'org';
-$slug .= '-' . bin2hex(random_bytes(3));
-$pdo->prepare("INSERT INTO organizations (name, slug, status, timezone) VALUES (?, ?, 'approved', ?)")
-    ->execute([$organization, $slug, $config['timezone']]);
-$organizationId = (int) $pdo->lastInsertId();
-$pdo->prepare("INSERT INTO users (organization_id, name, email, email_verified_at, password_hash, role) VALUES (?, ?, ?, NOW(), ?, 'owner')")
-    ->execute([$organizationId, $name, $email, $hash]);
-Audit::record($pdo, $organizationId, (int) $pdo->lastInsertId(), 'organization.registered', 'from the command line');
-$pdo->commit();
-
+Account::createOwner($pdo, $config['timezone'], $email, $password, $organization, $name);
 echo "Account created for {$email} ({$organization}). Log in at " . rtrim($config['app_url'], '/') . "/login\n";
 echo "Change the time zone under Settings if {$config['timezone']} is wrong.\n";
