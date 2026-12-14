@@ -90,6 +90,22 @@ try {
     }
 } catch (Throwable $e) {
     error_log((string) $e);
-    $message = $config['debug'] ? $e->getMessage() : 'Something went wrong. Please try again.';
-    View::render('error', ['title' => 'Error', 'message' => $message], 500);
+    // A missing table or column almost always means new code is running on an old database.
+    $pending = [];
+    if ($e instanceof PDOException && in_array($e->getCode(), ['42S02', '42S22'], true)) {
+        try {
+            $pending = App\Core\Database::pendingMigrations(App\Core\Database::shared($config['db']));
+        } catch (Throwable) {
+        }
+    }
+    if ($pending !== []) {
+        View::render('error', [
+            'title'   => 'The database needs updating',
+            'message' => 'This version of UniVote needs database changes that have not been applied ('
+                . implode(', ', $pending) . '). On the server, run: php database/migrate.php',
+        ], 503);
+    } else {
+        $message = $config['debug'] ? $e->getMessage() : 'Something went wrong. Please try again.';
+        View::render('error', ['title' => 'Error', 'message' => $message], 500);
+    }
 }

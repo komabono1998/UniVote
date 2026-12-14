@@ -100,7 +100,7 @@ try {
     $tryCode = function () use ($base, &$code): array {
         $voter = client($base);
 
-        return $voter('/vote', ['_token' => $voter('/vote')['token'], 'code' => $code]);
+        return $voter('/vote', ['_token' => $voter('/vote')['token'], 'identifier' => 's1', 'code' => $code]);
     };
     $zone = $pdo->prepare('UPDATE organizations o JOIN users u ON u.organization_id = o.id SET o.timezone = ? WHERE u.email = ?');
     $zone->execute(['Pacific/Kiritimati', $mail('owner')]); // UTC+14
