@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\CandidatePhoto;
 use App\Core\Election;
 use App\Core\View;
 use DateTimeImmutable;
@@ -81,15 +82,26 @@ final class ElectionController extends Controller
         View::redirect("elections/{$election['id']}");
     }
 
+    /** Stops voting for a while, for example after a problem is reported. Ballots already cast stay. */
+    public function pause(string $id): void
+    {
+        $this->changeStatus($id, 'open', 'paused', 'election.paused', 'Voting is paused. Voters are told to try again later.');
+    }
+
+    public function resume(string $id): void
+    {
+        $this->changeStatus($id, 'paused', 'open', 'election.resumed', 'Voting has resumed.');
+    }
+
     /** Closing is final. It waits for ballots that are being cast at that moment. */
     public function close(string $id): void
     {
         [$user, $election] = $this->election($id, 'elections.control');
 
-        $stmt = $this->pdo()->prepare("UPDATE elections SET status = 'closed' WHERE id = ? AND status = 'open'");
+        $stmt = $this->pdo()->prepare("UPDATE elections SET status = 'closed' WHERE id = ? AND status IN ('open', 'paused')");
         $stmt->execute([$election['id']]);
         if ($stmt->rowCount() === 0) {
-            View::abort(409, 'Not open', 'Only an open election can be closed.');
+            View::abort(409, 'Not open', 'Only an open or paused election can be closed.');
         }
 
         $this->audit($user, 'election.closed', "election {$election['id']}");
@@ -132,11 +144,29 @@ final class ElectionController extends Controller
     {
         [$user, $election] = $this->draftElection($id);
 
+        $photos = Election::photos($this->pdo(), (int) $election['id']);
         $this->pdo()->prepare('DELETE FROM elections WHERE id = ?')->execute([$election['id']]);
+        array_map([CandidatePhoto::class, 'delete'], $photos);
 
         $this->audit($user, 'election.deleted', "election {$election['id']}: {$election['title']}");
         View::flash('Election deleted.');
         View::redirect('dashboard');
+    }
+
+    /** Moves an election between open and paused. The update waits for ballots being cast. */
+    private function changeStatus(string $id, string $from, string $to, string $action, string $message): void
+    {
+        [$user, $election] = $this->election($id, 'elections.control');
+
+        $stmt = $this->pdo()->prepare('UPDATE elections SET status = ? WHERE id = ? AND status = ?');
+        $stmt->execute([$to, $election['id'], $from]);
+        if ($stmt->rowCount() === 0) {
+            View::abort(409, 'Not possible', "The election is not {$from} at the moment.");
+        }
+
+        $this->audit($user, $action, "election {$election['id']}");
+        View::flash($message);
+        View::redirect("elections/{$election['id']}");
     }
 
     private function form(?array $election, array $old = [], array $errors = [], int $status = 200): void

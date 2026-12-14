@@ -26,7 +26,7 @@ final class Election
      * Whether votes are accepted right now. The organizer opens and closes an election;
      * the optional start and end times narrow that window further.
      *
-     * @return 'draft'|'scheduled'|'running'|'ended'|'closed'
+     * @return 'draft'|'scheduled'|'running'|'ended'|'paused'|'closed'
      */
     public static function votingState(array $election): string
     {
@@ -53,7 +53,7 @@ final class Election
         }
 
         $stmt = $pdo->prepare(
-            'SELECT c.id, c.position_id, c.name, c.description
+            'SELECT c.id, c.position_id, c.name, c.description, c.manifesto, c.photo
              FROM candidates c JOIN positions p ON p.id = c.position_id
              WHERE p.election_id = ? ORDER BY c.sort_order, c.id'
         );
@@ -63,6 +63,18 @@ final class Election
         }
 
         return $positions;
+    }
+
+    /** Stored names of all candidate photos in an election, for removing the files with it. */
+    public static function photos(PDO $pdo, int $electionId, ?int $positionId = null): array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT c.photo FROM candidates c JOIN positions p ON p.id = c.position_id
+             WHERE p.election_id = ? AND c.photo IS NOT NULL' . ($positionId !== null ? ' AND p.id = ?' : '')
+        );
+        $stmt->execute($positionId !== null ? [$electionId, $positionId] : [$electionId]);
+
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** Reasons a draft cannot be opened yet; empty when it is ready. */

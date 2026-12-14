@@ -65,7 +65,7 @@ try {
 
     $voter = value($pdo, "SELECT id FROM voters WHERE election_id = ? AND identifier = '001'", [$election]);
     $r = $a("{$path}/{$voter}/code", ['_token' => $tokenA]);
-    preg_match('/class="card code">([A-Z0-9-]+)</', $r['body'], $m);
+    preg_match('/class="code-display">([A-Z0-9-]+)</', $r['body'], $m);
     check('a single code can be replaced', isset($m[1]) && $hashOf('001') === VotingCode::hash($m[1]) && $m[1] !== $codes['001']);
 
     // A voter who has voted keeps their code and is left out of replacements.

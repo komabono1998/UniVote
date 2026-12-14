@@ -5,30 +5,41 @@ use App\Core\View;
 
 $action = $election ? "elections/{$election['id']}" : 'elections';
 $back = $election ? "elections/{$election['id']}" : 'dashboard';
-$error = fn (string $key): string => isset($errors[$key]) ? '<p class="error">' . View::e($errors[$key]) . '</p>' : '';
 ?>
-<h1><?= View::e($title) ?></h1>
+<div class="readable">
+    <h1 class="h3 mb-3"><?= View::e($title) ?></h1>
 
-<form class="card" method="post" action="<?= View::e(View::url($action)) ?>">
-    <?= Csrf::field() ?>
+    <form class="card card-body shadow-sm mb-3" method="post" action="<?= View::e(View::url($action)) ?>">
+        <?= Csrf::field() ?>
 
-    <label for="title">Title</label>
-    <input id="title" name="title" maxlength="200" required value="<?= View::e($old['title'] ?? '') ?>">
-    <?= $error('title') ?>
+        <div class="mb-3">
+            <label class="form-label" for="title">Title</label>
+            <input class="form-control<?= View::invalid($errors, 'title') ?>" id="title" name="title" maxlength="200" required value="<?= View::e($old['title'] ?? '') ?>">
+            <?= View::feedback($errors, 'title') ?>
+        </div>
 
-    <label for="description">Description (optional)</label>
-    <textarea id="description" name="description" maxlength="2000" rows="3"><?= View::e($old['description'] ?? '') ?></textarea>
-    <?= $error('description') ?>
+        <div class="mb-3">
+            <label class="form-label" for="description">Description <span class="text-body-secondary">(optional)</span></label>
+            <textarea class="form-control<?= View::invalid($errors, 'description') ?>" id="description" name="description" maxlength="2000" rows="3"><?= View::e($old['description'] ?? '') ?></textarea>
+            <?= View::feedback($errors, 'description') ?>
+        </div>
 
-    <label for="starts_at">Voting starts (optional)</label>
-    <input id="starts_at" name="starts_at" type="datetime-local" value="<?= View::e($old['starts_at'] ?? '') ?>">
-    <?= $error('starts_at') ?>
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+                <label class="form-label" for="starts_at">Voting starts <span class="text-body-secondary">(optional)</span></label>
+                <input class="form-control<?= View::invalid($errors, 'starts_at') ?>" id="starts_at" name="starts_at" type="datetime-local" value="<?= View::e($old['starts_at'] ?? '') ?>">
+                <?= View::feedback($errors, 'starts_at') ?>
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label" for="ends_at">Voting ends <span class="text-body-secondary">(optional)</span></label>
+                <input class="form-control<?= View::invalid($errors, 'ends_at') ?>" id="ends_at" name="ends_at" type="datetime-local" value="<?= View::e($old['ends_at'] ?? '') ?>">
+                <?= View::feedback($errors, 'ends_at') ?>
+            </div>
+        </div>
 
-    <label for="ends_at">Voting ends (optional)</label>
-    <input id="ends_at" name="ends_at" type="datetime-local" value="<?= View::e($old['ends_at'] ?? '') ?>">
-    <?= $error('ends_at') ?>
-
-    <button type="submit"><?= $election ? 'Save changes' : 'Create election' ?></button>
-</form>
-
-<p><a href="<?= View::e(View::url($back)) ?>">Cancel</a></p>
+        <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit"><?= $election ? 'Save changes' : 'Create election' ?></button>
+            <a class="btn btn-outline-secondary" href="<?= View::e(View::url($back)) ?>">Cancel</a>
+        </div>
+    </form>
+</div>

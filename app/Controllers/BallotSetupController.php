@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\CandidatePhoto;
+use App\Core\Election;
 use App\Core\View;
+use InvalidArgumentException;
 
-/** Positions and candidates of a draft election. */
+/** Positions and candidates of a draft election, with each candidate's statement and photo. */
 final class BallotSetupController extends Controller
 {
     public function addPosition(string $id): void
@@ -41,7 +44,9 @@ final class BallotSetupController extends Controller
         [$user, $election] = $this->draftElection($id);
         $position = $this->position($election, $positionId);
 
+        $photos = Election::photos($this->pdo(), (int) $election['id'], (int) $position['id']);
         $this->pdo()->prepare('DELETE FROM positions WHERE id = ?')->execute([$position['id']]);
+        array_map([CandidatePhoto::class, 'delete'], $photos);
 
         $this->audit($user, 'position.deleted', "election {$election['id']}, position {$position['id']}");
         $this->back($election, 'Position deleted.');
@@ -51,12 +56,13 @@ final class BallotSetupController extends Controller
     {
         [$user, $election] = $this->draftElection($id);
         $position = $this->position($election, $positionId);
-        [$name, $description] = $this->candidateFields($election, $position);
+        [$name, $description, $manifesto] = $this->candidateFields($election, $position);
+        $photo = $this->uploadedPhoto($election, $position);
 
         $this->pdo()->prepare(
-            'INSERT INTO candidates (position_id, name, description, sort_order)
-             SELECT ?, ?, ?, COALESCE(MAX(sort_order), 0) + 1 FROM candidates WHERE position_id = ?'
-        )->execute([$position['id'], $name, $description, $position['id']]);
+            'INSERT INTO candidates (position_id, name, description, manifesto, photo, sort_order)
+             SELECT ?, ?, ?, ?, ?, COALESCE(MAX(sort_order), 0) + 1 FROM candidates WHERE position_id = ?'
+        )->execute([$position['id'], $name, $description, $manifesto, $photo, $position['id']]);
         $candidateId = $this->pdo()->lastInsertId();
 
         $this->audit($user, 'candidate.created', "election {$election['id']}, candidate {$candidateId}");
@@ -68,10 +74,15 @@ final class BallotSetupController extends Controller
         [$user, $election] = $this->draftElection($id);
         $position = $this->position($election, $positionId);
         $candidate = $this->candidate($position, $candidateId);
-        [$name, $description] = $this->candidateFields($election, $position);
+        [$name, $description, $manifesto] = $this->candidateFields($election, $position);
+        $photo = $this->uploadedPhoto($election, $position)
+            ?? ($this->input('remove_photo') === '1' ? null : $candidate['photo']);
 
-        $this->pdo()->prepare('UPDATE candidates SET name = ?, description = ? WHERE id = ?')
-            ->execute([$name, $description, $candidate['id']]);
+        $this->pdo()->prepare('UPDATE candidates SET name = ?, description = ?, manifesto = ?, photo = ? WHERE id = ?')
+            ->execute([$name, $description, $manifesto, $photo, $candidate['id']]);
+        if ($photo !== $candidate['photo']) {
+            CandidatePhoto::delete($candidate['photo']);
+        }
 
         $this->audit($user, 'candidate.updated', "election {$election['id']}, candidate {$candidate['id']}");
         $this->back($election, 'Candidate saved.', $position['id']);
@@ -84,6 +95,7 @@ final class BallotSetupController extends Controller
         $candidate = $this->candidate($position, $candidateId);
 
         $this->pdo()->prepare('DELETE FROM candidates WHERE id = ?')->execute([$candidate['id']]);
+        CandidatePhoto::delete($candidate['photo']);
 
         $this->audit($user, 'candidate.deleted', "election {$election['id']}, candidate {$candidate['id']}");
         $this->back($election, 'Candidate removed.', $position['id']);
@@ -105,17 +117,36 @@ final class BallotSetupController extends Controller
         return $stmt->fetch() ?: View::abort(404, 'Not found', 'That candidate does not exist.');
     }
 
-    /** @return array{0: string, 1: ?string} */
+    /** @return array{0: string, 1: ?string, 2: ?string} name, short description and manifesto */
     private function candidateFields(array $election, array $position): array
     {
         $name = $this->requiredText('name', 150, $election, 'Enter a candidate name (up to 150 characters).', $position['id']);
         $description = trim($this->input('description'));
+        $manifesto = trim(str_replace("\r\n", "\n", $this->input('manifesto')));
 
         if (mb_strlen($description) > 2000) {
             $this->back($election, 'Keep the description under 2000 characters.', $position['id'], true);
         }
+        if (mb_strlen($manifesto) > 10000) {
+            $this->back($election, 'Keep the manifesto under 10,000 characters.', $position['id'], true);
+        }
 
-        return [$name, $description !== '' ? $description : null];
+        return [$name, $description !== '' ? $description : null, $manifesto !== '' ? $manifesto : null];
+    }
+
+    /** The stored name of a newly uploaded photo, or null when none was sent. */
+    private function uploadedPhoto(array $election, array $position): ?string
+    {
+        $upload = $_FILES['photo'] ?? null;
+        if (!CandidatePhoto::wasUploaded($upload)) {
+            return null;
+        }
+
+        try {
+            return CandidatePhoto::store($upload);
+        } catch (InvalidArgumentException $e) {
+            $this->back($election, $e->getMessage(), $position['id'], true);
+        }
     }
 
     private function requiredText(string $key, int $max, array $election, string $error, int|string|null $positionId = null): string

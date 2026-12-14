@@ -9,171 +9,210 @@ $draft = $election['status'] === 'draft' && Role::allows('elections.manage'); //
 $control = Role::allows('elections.control');
 $url = fn (string $path = ''): string => View::e(View::url("elections/{$election['id']}{$path}"));
 $when = fn (?string $value): string => $value === null ? 'not set' : date('M j, Y g:i A', strtotime($value));
+$percent = (int) $turnout['total'] === 0 ? 0 : round($turnout['voted'] * 100 / $turnout['total']);
+$photo = fn (array $candidate, string $size = ''): string => View::partial('elections/_photo', ['candidate' => $candidate, 'size' => $size]);
 ?>
-<p><a href="<?= View::e(View::url('dashboard')) ?>">&larr; Dashboard</a></p>
-<h1><?= View::e($election['title']) ?> <span class="badge"><?= View::e($election['status']) ?></span></h1>
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="<?= View::e(View::url('dashboard')) ?>">Dashboard</a></li>
+        <li class="breadcrumb-item active break" aria-current="page"><?= View::e($election['title']) ?></li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0 break"><?= View::e($election['title']) ?></h1>
+    <?= View::status($election['status']) ?>
+</div>
 <?php if ($election['description'] !== null): ?>
-    <p class="multiline"><?= View::e($election['description']) ?></p>
+    <p class="multiline readable"><?= View::e($election['description']) ?></p>
 <?php endif; ?>
-<p>
+<p class="text-body-secondary small">
     Starts: <?= View::e($when($election['starts_at'])) ?> · Ends: <?= View::e($when($election['ends_at'])) ?>
     (<?= View::e(Election::timezone($election)->getName()) ?> time)
 </p>
 
-<p>
-    <?php if (Role::allows('voters.view')): ?><a href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
-    <?php if ($draft): ?> · <a href="<?= $url('/edit') ?>">Edit details</a><?php endif; ?>
-</p>
-
-<div class="card">
-    <h2>Voting</h2>
-    <?php if ($election['status'] === 'draft'): ?>
-        <?php if ($blockers !== []): ?>
-            <p>Before this election can open:</p>
-            <ul>
-                <?php foreach ($blockers as $blocker): ?>
-                    <li><?= View::e($blocker) ?></li>
-                <?php endforeach; ?>
-            </ul>
-        <?php else: ?>
-            <p>Ready to open. The ballot and voter list are locked once it opens.</p>
-            <?php if ($turnout['without_code'] > 0): ?>
-                <p class="error"><?= (int) $turnout['without_code'] ?> voter(s) have no code yet.</p>
-            <?php endif; ?>
-            <?php if ($control): ?>
-                <form method="post" action="<?= $url('/open') ?>">
-                    <?= Csrf::field() ?>
-                    <button type="submit">Open election</button>
-                </form>
-            <?php else: ?>
-                <p>A returning officer or administrator opens it.</p>
-            <?php endif; ?>
-        <?php endif; ?>
-    <?php else: ?>
-        <p><strong><?= (int) $turnout['voted'] ?> of <?= (int) $turnout['total'] ?></strong> voters have voted.</p>
-        <?php if ($election['status'] === 'closed'): ?>
-            <p><a class="button" href="<?= $url('/results') ?>">View results</a></p>
-        <?php endif; ?>
-        <?php if ($election['status'] === 'open'): ?>
-            <p>
-                <?= ['scheduled' => 'Voting begins at the start time.', 'running' => 'Votes are being accepted.', 'ended' => 'The end time has passed. No more votes are accepted.'][$state] ?>
-                Voters go to <a href="<?= View::e(View::url('vote')) ?>"><?= View::e(View::url('vote')) ?></a>.
-            </p>
-            <?php if ($control): ?>
-            <details class="danger-zone">
-                <summary>Close election</summary>
-                <form method="post" action="<?= $url('/close') ?>">
-                    <?= Csrf::field() ?>
-                    <p>No one can vote after this, and a closed election cannot be reopened.</p>
-                    <button class="danger" type="submit">Close for good</button>
-                </form>
-            </details>
-            <?php endif; ?>
-        <?php endif; ?>
-    <?php endif; ?>
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-primary btn-sm" href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
+    <?php if ($draft): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/edit') ?>">Edit details</a><?php endif; ?>
+    <?php if ($election['status'] === 'closed'): ?><a class="btn btn-primary btn-sm" href="<?= $url('/results') ?>">View results</a><?php endif; ?>
 </div>
 
-<h2>Positions and candidates</h2>
-<?php if ($positions === []): ?>
-    <p>No positions yet.</p>
-<?php endif; ?>
+<div class="row g-4">
+    <div class="col-lg-4 order-lg-2">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Voting</h2>
+                <?php if ($election['status'] === 'draft'): ?>
+                    <?php if ($blockers !== []): ?>
+                        <p class="mb-2">Before this election can open:</p>
+                        <ul class="mb-0">
+                            <?php foreach ($blockers as $blocker): ?>
+                                <li><?= View::e($blocker) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php else: ?>
+                        <p>Ready to open. The ballot and voter list are locked once it opens.</p>
+                        <?php if ($turnout['without_code'] > 0): ?>
+                            <div class="alert alert-warning py-2"><?= (int) $turnout['without_code'] ?> voter(s) have no code yet.</div>
+                        <?php endif; ?>
+                        <?php if ($control): ?>
+                            <form method="post" action="<?= $url('/open') ?>">
+                                <?= Csrf::field() ?>
+                                <button class="btn btn-success w-100" type="submit">Open election</button>
+                            </form>
+                        <?php else: ?>
+                            <p class="text-body-secondary mb-0">A returning officer or administrator opens it.</p>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <div class="stat"><?= (int) $turnout['voted'] ?> of <?= (int) $turnout['total'] ?></div>
+                    <p class="text-body-secondary small mb-2">voters have voted (<?= $percent ?>%)</p>
+                    <progress class="result-bar mb-3" max="<?= max(1, (int) $turnout['total']) ?>" value="<?= (int) $turnout['voted'] ?>"></progress>
 
-<?php foreach ($positions as $position): ?>
-    <?php $path = "/positions/{$position['id']}"; ?>
-    <section class="card" id="position-<?= (int) $position['id'] ?>">
-        <h3><?= View::e($position['title']) ?></h3>
-
-        <ul class="candidates">
-            <?php foreach ($position['candidates'] as $candidate): ?>
-                <?php $candidatePath = "{$path}/candidates/{$candidate['id']}"; ?>
-                <li>
-                    <strong><?= View::e($candidate['name']) ?></strong>
-                    <?php if ($candidate['description'] !== null): ?>
-                        <p class="multiline"><?= View::e($candidate['description']) ?></p>
+                    <?php if ($election['status'] === 'paused'): ?>
+                        <div class="alert alert-warning py-2">Voting is paused. Voters are told to try again later.</div>
+                    <?php elseif ($election['status'] === 'open'): ?>
+                        <p class="small">
+                            <?= ['scheduled' => 'Voting begins at the start time.', 'running' => 'Votes are being accepted.', 'ended' => 'The end time has passed. No more votes are accepted.'][$state] ?>
+                            Voters go to <a class="break" href="<?= View::e(View::url('vote')) ?>"><?= View::e(View::url('vote')) ?></a>.
+                        </p>
                     <?php endif; ?>
 
+                    <?php if ($control && in_array($election['status'], ['open', 'paused'], true)): ?>
+                        <form class="mb-3" method="post" action="<?= $url($election['status'] === 'open' ? '/pause' : '/resume') ?>">
+                            <?= Csrf::field() ?>
+                            <?php if ($election['status'] === 'open'): ?>
+                                <button class="btn btn-outline-warning w-100" type="submit">Pause voting</button>
+                            <?php else: ?>
+                                <button class="btn btn-success w-100" type="submit">Resume voting</button>
+                            <?php endif; ?>
+                        </form>
+                        <details class="confirm text-danger">
+                            <summary>Close election</summary>
+                            <form method="post" action="<?= $url('/close') ?>">
+                                <?= Csrf::field() ?>
+                                <p class="small text-body">No one can vote after this, and a closed election cannot be reopened.</p>
+                                <button class="btn btn-danger btn-sm" type="submit">Close for good</button>
+                            </form>
+                        </details>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8 order-lg-1">
+        <h2 class="h5 mb-3">Positions and candidates</h2>
+        <?php if ($positions === []): ?>
+            <p class="text-body-secondary">No positions yet.</p>
+        <?php endif; ?>
+
+        <?php foreach ($positions as $position): ?>
+            <?php $path = "/positions/{$position['id']}"; ?>
+            <section class="card shadow-sm mb-3" id="position-<?= (int) $position['id'] ?>">
+                <div class="card-header bg-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <h3 class="h6 mb-0 break"><?= View::e($position['title']) ?></h3>
                     <?php if ($draft): ?>
-                        <div class="actions">
-                            <details>
-                                <summary>Edit</summary>
-                                <form method="post" action="<?= $url($candidatePath) ?>">
+                        <div class="row-actions small">
+                            <details class="confirm">
+                                <summary>Rename</summary>
+                                <form method="post" action="<?= $url($path) ?>">
                                     <?= Csrf::field() ?>
-                                    <label>Name
-                                        <input name="name" maxlength="150" required value="<?= View::e($candidate['name']) ?>">
-                                    </label>
-                                    <label>Description (optional)
-                                        <textarea name="description" maxlength="2000" rows="2"><?= View::e($candidate['description']) ?></textarea>
-                                    </label>
-                                    <button type="submit">Save</button>
+                                    <label class="form-label small" for="position-title-<?= (int) $position['id'] ?>">Title</label>
+                                    <input class="form-control form-control-sm mb-2" id="position-title-<?= (int) $position['id'] ?>" name="title" maxlength="200" required value="<?= View::e($position['title']) ?>">
+                                    <button class="btn btn-primary btn-sm" type="submit">Save</button>
                                 </form>
                             </details>
-                            <details>
-                                <summary>Remove</summary>
-                                <form method="post" action="<?= $url($candidatePath . '/delete') ?>">
+                            <details class="confirm text-danger">
+                                <summary>Delete</summary>
+                                <form method="post" action="<?= $url($path . '/delete') ?>">
                                     <?= Csrf::field() ?>
-                                    <button class="danger" type="submit">Confirm removal</button>
+                                    <button class="btn btn-danger btn-sm" type="submit">Delete it and its candidates</button>
                                 </form>
                             </details>
                         </div>
                     <?php endif; ?>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+                </div>
 
-        <?php if ($position['candidates'] === []): ?>
-            <p>No candidates yet.</p>
-        <?php endif; ?>
+                <ul class="list-group list-group-flush">
+                    <?php foreach ($position['candidates'] as $candidate): ?>
+                        <?php $candidatePath = "{$path}/candidates/{$candidate['id']}"; $cid = (int) $candidate['id']; ?>
+                        <li class="list-group-item py-3">
+                            <div class="d-flex gap-3">
+                                <?= $photo($candidate) ?>
+                                <div class="flex-grow-1 min-w-0">
+                                    <strong class="break"><?= View::e($candidate['name']) ?></strong>
+                                    <?php if ($candidate['description'] !== null): ?>
+                                        <div class="small text-body-secondary multiline"><?= View::e($candidate['description']) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($candidate['manifesto'] !== null): ?>
+                                        <details class="small mt-1">
+                                            <summary>Manifesto</summary>
+                                            <div class="multiline mt-1"><?= View::e($candidate['manifesto']) ?></div>
+                                        </details>
+                                    <?php endif; ?>
+
+                                    <?php if ($draft): ?>
+                                        <div class="row-actions small mt-2">
+                                            <details class="confirm">
+                                                <summary>Edit</summary>
+                                                <form method="post" action="<?= $url($candidatePath) ?>" enctype="multipart/form-data">
+                                                    <?= Csrf::field() ?>
+                                                    <?= View::partial('elections/_candidate_fields', ['candidate' => $candidate, 'prefix' => "c{$cid}"]) ?>
+                                                    <button class="btn btn-primary btn-sm" type="submit">Save</button>
+                                                </form>
+                                            </details>
+                                            <details class="confirm text-danger">
+                                                <summary>Remove</summary>
+                                                <form method="post" action="<?= $url($candidatePath . '/delete') ?>">
+                                                    <?= Csrf::field() ?>
+                                                    <button class="btn btn-danger btn-sm" type="submit">Confirm removal</button>
+                                                </form>
+                                            </details>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </li>
+                    <?php endforeach; ?>
+                    <?php if ($position['candidates'] === []): ?>
+                        <li class="list-group-item text-body-secondary">No candidates yet.</li>
+                    <?php endif; ?>
+                </ul>
+
+                <?php if ($draft): ?>
+                    <div class="card-body border-top">
+                        <details class="confirm">
+                            <summary>+ Add a candidate</summary>
+                            <form method="post" action="<?= $url($path . '/candidates') ?>" enctype="multipart/form-data">
+                                <?= Csrf::field() ?>
+                                <?= View::partial('elections/_candidate_fields', ['candidate' => null, 'prefix' => "p{$position['id']}"]) ?>
+                                <button class="btn btn-primary btn-sm" type="submit">Add candidate</button>
+                            </form>
+                        </details>
+                    </div>
+                <?php endif; ?>
+            </section>
+        <?php endforeach; ?>
 
         <?php if ($draft): ?>
-            <form method="post" action="<?= $url($path . '/candidates') ?>">
+            <form class="card card-body shadow-sm mb-4" method="post" action="<?= $url('/positions') ?>">
                 <?= Csrf::field() ?>
-                <label>New candidate
-                    <input name="name" maxlength="150" required placeholder="Name">
-                </label>
-                <label>Description (optional)
-                    <textarea name="description" maxlength="2000" rows="2"></textarea>
-                </label>
-                <button type="submit">Add candidate</button>
+                <label class="form-label" for="new-position">New position</label>
+                <div class="input-group">
+                    <input class="form-control" id="new-position" name="title" maxlength="200" required placeholder="For example: President">
+                    <button class="btn btn-primary" type="submit">Add position</button>
+                </div>
             </form>
 
-            <div class="actions">
-                <details>
-                    <summary>Rename position</summary>
-                    <form method="post" action="<?= $url($path) ?>">
-                        <?= Csrf::field() ?>
-                        <label>Title
-                            <input name="title" maxlength="200" required value="<?= View::e($position['title']) ?>">
-                        </label>
-                        <button type="submit">Save</button>
-                    </form>
-                </details>
-                <details>
-                    <summary>Delete position</summary>
-                    <form method="post" action="<?= $url($path . '/delete') ?>">
-                        <?= Csrf::field() ?>
-                        <button class="danger" type="submit">Delete it and its candidates</button>
-                    </form>
-                </details>
-            </div>
+            <details class="confirm text-danger">
+                <summary>Delete this election</summary>
+                <form method="post" action="<?= $url('/delete') ?>">
+                    <?= Csrf::field() ?>
+                    <p class="small text-body">This removes the election, its positions, candidates and voter list. It cannot be undone.</p>
+                    <button class="btn btn-danger btn-sm" type="submit">Delete election</button>
+                </form>
+            </details>
         <?php endif; ?>
-    </section>
-<?php endforeach; ?>
-
-<?php if ($draft): ?>
-    <form class="card" method="post" action="<?= $url('/positions') ?>">
-        <?= Csrf::field() ?>
-        <label>New position
-            <input name="title" maxlength="200" required placeholder="For example: President">
-        </label>
-        <button type="submit">Add position</button>
-    </form>
-
-    <details class="danger-zone">
-        <summary>Delete this election</summary>
-        <form method="post" action="<?= $url('/delete') ?>">
-            <?= Csrf::field() ?>
-            <p>This removes the election, its positions, candidates and voter list. It cannot be undone.</p>
-            <button class="danger" type="submit">Delete election</button>
-        </form>
-    </details>
-<?php endif; ?>
+    </div>
+</div>

@@ -20,7 +20,7 @@ $files = [
     '.htaccess',
     'config/.htaccess', 'config/config.php', 'config/local.production.example.php',
     'database/.htaccess', 'database/migrate.php',
-    'storage/.htaccess', 'storage/logs/.gitkeep', 'storage/sessions/.gitkeep',
+    'storage/.htaccess', 'storage/logs/.gitkeep', 'storage/sessions/.gitkeep', 'storage/uploads/.gitkeep',
 ];
 foreach (['app', 'public', 'database/migrations'] as $folder) {
     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$root}/{$folder}", FilesystemIterator::SKIP_DOTS));

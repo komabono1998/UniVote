@@ -31,10 +31,10 @@ final class SettingsController extends Controller
             $errors['timezone'] = 'Choose a time zone from the list.';
         } elseif ($timezone !== Election::timezone($user)->getName()) {
             // Election times are local times, so changing the zone would move a running election.
-            $stmt = $this->pdo()->prepare("SELECT COUNT(*) FROM elections WHERE organization_id = ? AND status = 'open'");
+            $stmt = $this->pdo()->prepare("SELECT COUNT(*) FROM elections WHERE organization_id = ? AND status IN ('open', 'paused')");
             $stmt->execute([$user['organization_id']]);
             if ($stmt->fetchColumn() > 0) {
-                $errors['timezone'] = 'The time zone cannot change while an election is open.';
+                $errors['timezone'] = 'The time zone cannot change while an election is open or paused.';
             }
         }
 

@@ -26,6 +26,12 @@ final class View
         echo self::capture('layout', $data + ['content' => $content]);
     }
 
+    /** Renders a partial view (no layout) and returns its HTML. */
+    public static function partial(string $view, array $data = []): string
+    {
+        return self::capture($view, $data);
+    }
+
     /** Escape a value for HTML output. */
     public static function e(mixed $value): string
     {
@@ -54,6 +60,29 @@ final class View
     public static function flash(string $message, bool $isError = false): void
     {
         $_SESSION['flash'] = ['message' => $message, 'error' => $isError];
+    }
+
+    /** A coloured badge for an election or organisation status. */
+    public static function status(string $status): string
+    {
+        $colour = [
+            'draft' => 'secondary', 'open' => 'success', 'paused' => 'warning', 'closed' => 'dark',
+            'approved' => 'success', 'pending' => 'warning', 'suspended' => 'danger',
+        ][$status] ?? 'secondary';
+
+        return '<span class="badge rounded-pill text-bg-' . $colour . '">' . self::e(ucfirst($status)) . '</span>';
+    }
+
+    /** Bootstrap's class for a form control, marked invalid when the field has an error. */
+    public static function invalid(array $errors, string $key): string
+    {
+        return isset($errors[$key]) ? ' is-invalid' : '';
+    }
+
+    /** The message under a form control with an error, or nothing. */
+    public static function feedback(array $errors, string $key): string
+    {
+        return isset($errors[$key]) ? '<div class="invalid-feedback">' . self::e($errors[$key]) . '</div>' : '';
     }
 
     private static function capture(string $__view, array $__data): string
