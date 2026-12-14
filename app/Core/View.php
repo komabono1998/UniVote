@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core;
+
+final class View
+{
+    /** URL prefix the app is installed under, e.g. "/UniVote" (empty at the domain root). */
+    public static string $base = '';
+
+    public static string $appName = 'UniVote';
+
+    /** The signed-in user, once a page has looked them up. */
+    public static ?array $user = null;
+
+    public static bool $superAdmin = false;
+
+    /** Email addresses of platform administrators, from the settings. */
+    public static array $superAdmins = [];
+
+    public static function render(string $view, array $data = [], int $status = 200): void
+    {
+        http_response_code($status);
+        $content = self::capture($view, $data);
+        echo self::capture('layout', $data + ['content' => $content]);
+    }
+
+    /** Escape a value for HTML output. */
+    public static function e(mixed $value): string
+    {
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function url(string $path = '/'): string
+    {
+        return self::$base . '/' . ltrim($path, '/');
+    }
+
+    public static function redirect(string $path): never
+    {
+        header('Location: ' . self::url($path), true, 303);
+        exit;
+    }
+
+    /** Show an error page and stop. */
+    public static function abort(int $status, string $title, string $message): never
+    {
+        self::render('error', ['title' => $title, 'message' => $message], $status);
+        exit;
+    }
+
+    /** Show a message on the next page. */
+    public static function flash(string $message, bool $isError = false): void
+    {
+        $_SESSION['flash'] = ['message' => $message, 'error' => $isError];
+    }
+
+    private static function capture(string $__view, array $__data): string
+    {
+        extract($__data, EXTR_SKIP);
+        ob_start();
+        require BASE_PATH . "/app/Views/{$__view}.php";
+
+        return (string) ob_get_clean();
+    }
+}

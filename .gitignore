@@ -1,0 +1,6 @@
+/config/local.php
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/sessions/*
+!/storage/sessions/.gitkeep
+/dist/

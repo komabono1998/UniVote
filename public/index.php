@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Core\Csrf;
+use App\Core\Router;
+use App\Core\View;
+
+$config = require dirname(__DIR__) . '/app/bootstrap.php';
+
+// Many shared hosts end HTTPS at a proxy and only say so in X-Forwarded-Proto.
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+
+// An https app_url means the site must only be used over HTTPS.
+if (str_starts_with($config['app_url'], 'https://')) {
+    if (!$https) {
+        if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
+            http_response_code(403);
+            exit('HTTPS is required.');
+        }
+        // The host name comes from the settings, never from the request.
+        $origin = parse_url($config['app_url']);
+        $port = isset($origin['port']) ? ":{$origin['port']}" : '';
+        header("Location: https://{$origin['host']}{$port}{$_SERVER['REQUEST_URI']}", true, 301);
+        exit;
+    }
+    header('Strict-Transport-Security: max-age=31536000');
+}
+
+session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
+// Keep sessions inside this account: the default temp folder can be shared between hosting customers.
+$sessions = BASE_PATH . '/storage/sessions';
+if (is_dir($sessions) && is_writable($sessions)) {
+    session_save_path($sessions);
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
+    ini_set('session.gc_maxlifetime', '7200');
+}
+ini_set('session.use_strict_mode', '1');
+session_name('univote_session'); // other apps on the same host keep their own cookie
+session_start();
+
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
+
+$path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
+
+// Work out the install prefix, whether the web root is the project folder or public/ itself.
+// PHP's built-in server reports the requested path instead of the script for names like results.csv.
+$script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME']);
+$base = basename($script) === 'index.php' ? rtrim(str_replace('\\', '/', dirname($script)), '/') : '';
+if (str_ends_with($base, '/public') && !str_starts_with($path, $base . '/')) {
+    $base = substr($base, 0, -strlen('/public'));
+}
+if ($base !== '' && str_starts_with($path, $base)) {
+    $path = substr($path, strlen($base));
+}
+
+View::$base = $base;
+View::$appName = $config['app_name'];
+View::$superAdmins = $config['super_admins'];
+
+try {
+    $method = $_SERVER['REQUEST_METHOD'];
+
+    if ($method === 'POST' && !Csrf::isValid($_POST['_token'] ?? null)) {
+        View::render('error', ['title' => 'Page expired', 'message' => 'Reload the page and try again.'], 403);
+        exit;
+    }
+
+    $router = new Router();
+    (require BASE_PATH . '/app/routes.php')($router, $config);
+
+    if (!$router->dispatch($method, '/' . trim($path, '/'))) {
+        View::render('error', ['title' => 'Not found', 'message' => 'That page does not exist.'], 404);
+    }
+} catch (Throwable $e) {
+    error_log((string) $e);
+    $message = $config['debug'] ? $e->getMessage() : 'Something went wrong. Please try again.';
+    View::render('error', ['title' => 'Error', 'message' => $message], 500);
+}

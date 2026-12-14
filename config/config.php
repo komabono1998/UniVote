@@ -1,0 +1,38 @@
+<?php
+
+// Defaults for a stock XAMPP install. Override anything in config/local.php (not committed).
+$config = [
+    'app_name' => 'UniVote',
+    'debug'    => false,
+    'timezone' => 'Asia/Manila',
+    // Public address of the app, used for links in emails. Never taken from the request.
+    'app_url'  => 'http://localhost/UniVote',
+    // Email addresses of platform administrators. While this is empty, new organisations
+    // are approved automatically; once set, they wait for one of these people.
+    'super_admins' => [],
+    // How many accounts one network address may create per hour.
+    'signups_per_hour' => 5,
+    // Outgoing mail. Put real values in config/local.php, never in this file.
+    'mail'     => [
+        'host'         => '',
+        'port'         => 587,
+        'encryption'   => 'tls',   // 'tls' (STARTTLS, port 587) or 'ssl' (port 465)
+        'username'     => '',
+        'password'     => '',
+        'from_address' => '',
+        'from_name'    => 'UniVote',
+        'cafile'       => '',      // only if PHP cannot find its certificate bundle
+    ],
+    'db'       => [
+        'host'     => '127.0.0.1',
+        'port'     => 3306,
+        'name'     => 'univote',
+        'user'     => 'root',
+        'password' => '',
+    ],
+];
+
+// The tests point UNIVOTE_CONFIG at their own file so they never use real settings.
+$local = getenv('UNIVOTE_CONFIG') ?: __DIR__ . '/local.php';
+
+return is_file($local) ? array_replace_recursive($config, require $local) : $config;
