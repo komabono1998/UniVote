@@ -37,6 +37,12 @@ $back = $election ? "elections/{$election['id']}" : 'dashboard';
             </div>
         </div>
 
+        <div class="form-check mb-4">
+            <input class="form-check-input" id="live_results" name="live_results" type="checkbox" value="1"<?= ($old['live_results'] ?? '1') === '1' ? ' checked' : '' ?>>
+            <label class="form-check-label" for="live_results">Show live results to staff while voting is open</label>
+            <div class="form-text">The count moves on in steps of several ballots, so no one can see how the last person voted. Final results always appear after closing.</div>
+        </div>
+
         <div class="d-flex gap-2">
             <button class="btn btn-primary" type="submit"><?= $election ? 'Save changes' : 'Create election' ?></button>
             <a class="btn btn-outline-secondary" href="<?= View::e(View::url($back)) ?>">Cancel</a>

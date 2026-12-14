@@ -66,7 +66,10 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
 <div class="d-flex flex-wrap gap-2 mb-4">
     <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-primary btn-sm" href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
     <?php if ($draft): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/edit') ?>">Edit details</a><?php endif; ?>
-    <?php if ($election['status'] === 'closed'): ?><a class="btn btn-primary btn-sm" href="<?= $url('/results') ?>">View results</a><?php endif; ?>
+    <?php if ($election['status'] === 'closed' && Role::allows('results.view')): ?><a class="btn btn-primary btn-sm" href="<?= $url('/results') ?>">View results</a><?php endif; ?>
+    <?php if (in_array($election['status'], ['open', 'paused'], true) && $election['live_results'] && Role::allows('results.view')): ?>
+        <a class="btn btn-danger btn-sm" href="<?= $url('/results') ?>">● Live results</a>
+    <?php endif; ?>
 </div>
 
 <div class="row g-4">

@@ -84,6 +84,8 @@ See [DEPLOY.md](DEPLOY.md) for shared PHP hosting.
 - **Interface:** Bootstrap 5, bundled in `public/assets/vendor/bootstrap` (no CDN, so the Content-Security-Policy stays `'self'`). Confirmations use `<details>` and work without JavaScript.
 - **Pausing:** a paused election keeps its ballots and accepts no votes until resumed. Pausing waits for ballots being cast, like closing.
 - **Candidate photos:** stored in `storage/uploads` under random names and served by `/photos/{name}`. With PHP's GD extension they are shrunk to 800 px and re-saved, which also strips location data.
+- **Results:** final results appear when an election is closed. While it is open or paused, staff who may see results can watch a live count (switch per election, on by default). The live count only moves on after at least `live_results_every` new ballots (default 10), so nobody can match a change in the count to the person who just voted. The page refreshes itself every 10 seconds (`public/assets/live.js`).
+- **Upgrades:** if the code is newer than the database, pages explain that `database/migrate.php` needs running, and `/health` answers 503 until it has.
 - **Wrong voting codes:** limited per network address (`code_failures_per_15_minutes`, default 50, generous because a campus often shares one address). Only failures are recorded.
 - **Secret ballot:** `ballots` has no voter reference, timestamp or sequential id. Casting a vote must, in one transaction, flip `voters.has_voted` from 0 to 1 (failing if it was already 1) and insert the ballot.
 - **Schema changes:** add a new numbered file in `database/migrations/`; never edit one that has been applied.

@@ -23,15 +23,15 @@ final class HomeController
     public function health(): void
     {
         try {
-            Database::connect($this->config['db'])->query('SELECT 1 FROM schema_migrations LIMIT 1');
-            $ok = true;
+            $pending = Database::pendingMigrations(Database::connect($this->config['db']));
+            $status = $pending === [] ? 'ok' : 'database needs updating: run php database/migrate.php';
         } catch (PDOException $e) {
             error_log('Health check failed: ' . $e->getMessage());
-            $ok = false;
+            $status = 'database unavailable';
         }
 
-        http_response_code($ok ? 200 : 503);
+        http_response_code($status === 'ok' ? 200 : 503);
         header('Content-Type: application/json');
-        echo json_encode(['status' => $ok ? 'ok' : 'database unavailable']);
+        echo json_encode(['status' => $status]);
     }
 }
