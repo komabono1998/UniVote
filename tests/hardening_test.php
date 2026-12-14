@@ -15,11 +15,11 @@ try {
     $token = $voter('/vote')['token'];
 
     for ($i = 0; $i < 3; $i++) {
-        $r = $voter('/vote', ['_token' => $token, 'code' => 'AAAA-BBBB-CCCC-DDD' . $i]);
+        $r = $voter('/vote', ['_token' => $token, 'identifier' => 'x', 'code' => 'AAAA-BBBB-CCCC-DDD' . $i]);
     }
     check('wrong codes are refused normally', $r['status'] === 422);
 
-    $r = $voter('/vote', ['_token' => $token, 'code' => 'AAAA-BBBB-CCCC-DDDZ']);
+    $r = $voter('/vote', ['_token' => $token, 'identifier' => 'x', 'code' => 'AAAA-BBBB-CCCC-DDDZ']);
     check('too many wrong codes are blocked', $r['status'] === 429 && str_contains($r['body'], 'Too many wrong codes'));
     check('a fresh browser on the same network is blocked too', client($limited)('/vote', ['_token' => client($limited)('/vote')['token']])['status'] !== 200);
     check('only failures are stored', (int) value($pdo, "SELECT COUNT(*) FROM code_attempts WHERE ip = ?", ['127.0.0.1']) === 3);

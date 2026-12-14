@@ -10,10 +10,17 @@ $config = [
     // Email addresses of platform administrators. While this is empty, new organisations
     // are approved automatically; once set, they wait for one of these people.
     'super_admins' => [],
+    // A login created by database/migrate.php if it does not exist yet: an owner of an approved
+    // organisation. Set it in config/local.php only (never here: this file is public). For example
+    // ['email' => 'you@example.com', 'password' => '...', 'organization' => 'Name', 'name' => 'You']
+    'default_account' => null,
     // How many accounts one network address may create per hour.
     'signups_per_hour' => 5,
     // How many wrong voting codes one network address may enter in 15 minutes.
     'code_failures_per_15_minutes' => 50,
+    // Live results while voting move on only after this many new ballots, so staff cannot
+    // match a change in the count to the one person who just voted. Keep it at 5 or more.
+    'live_results_every' => 10,
     // Outgoing mail. Put real values in config/local.php, never in this file.
     'mail'     => [
         'host'         => '',

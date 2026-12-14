@@ -19,13 +19,17 @@ $link = function (string $path, string $label): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= View::e($title ?? '') ?> · <?= View::e(View::$appName) ?></title>
+    <link rel="icon" type="image/svg+xml" href="<?= $asset('logo.svg') ?>">
     <link rel="stylesheet" href="<?= $asset('vendor/bootstrap/bootstrap.min.css') ?>">
     <link rel="stylesheet" href="<?= $asset('app.css') ?>">
 </head>
 <body class="bg-body-tertiary">
     <nav class="navbar navbar-expand-md bg-body border-bottom">
         <div class="container">
-            <a class="navbar-brand" href="<?= View::e(View::url()) ?>"><?= View::e(View::$appName) ?></a>
+            <a class="navbar-brand d-flex align-items-center gap-2" href="<?= View::e(View::url()) ?>">
+                <img src="<?= $asset('logo.svg') ?>" alt="" width="32" height="32">
+                <span><?= View::e(View::$appName) ?></span>
+            </a>
             <?php View::$superAdmin = View::$superAdmins !== [] && Auth::isSuperAdmin(View::$user, ['super_admins' => View::$superAdmins]); ?>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#main-nav"
                     aria-controls="main-nav" aria-expanded="false" aria-label="Menu">
