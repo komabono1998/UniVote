@@ -13,6 +13,13 @@ Online voting for many organizations. Plain PHP 8.2 and MariaDB, no Composer or 
 
 3. Optional: copy `config/local.example.php` to `config/local.php` for local settings.
 4. Open <http://localhost/UniVote/>. <http://localhost/UniVote/health> checks the database connection.
+5. Optional: create your own account without going through sign-up or email. It asks for the password, so it never sits in a file or your command history:
+
+   ```
+   C:\xampp\php\php.exe bin\create-account.php you@example.com "Your organisation" "Your name"
+   ```
+
+   Run it again for the same email to set a new password.
 
 ## Email
 
@@ -72,7 +79,7 @@ See [DEPLOY.md](DEPLOY.md) for shared PHP hosting.
 ## Design decisions
 
 - **Tenancy:** each organization owns its organizers and elections. Every organizer query must filter by `organization_id`.
-- **Voter access:** the organizer imports a voter list; each voter gets a one-time code, emailed to them or downloaded, and stored only as a hash.
+- **Voter access:** the organizer imports a voter register; each voter gets a one-time code, emailed to them or downloaded, and stored only as a hash. To vote, a voter enters their voter ID and code together, and both must match the same row of that election's register, so a code on its own is not enough. Each code votes once: casting flips `has_voted` in the same transaction as the ballot.
 - **Ballot types:** single choice only for now.
 - **Interface:** Bootstrap 5, bundled in `public/assets/vendor/bootstrap` (no CDN, so the Content-Security-Policy stays `'self'`). Confirmations use `<details>` and work without JavaScript.
 - **Pausing:** a paused election keeps its ballots and accepts no votes until resumed. Pausing waits for ballots being cast, like closing.

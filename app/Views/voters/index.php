@@ -130,7 +130,7 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
         <?php if ($draft): ?>
             <form class="card card-body shadow-sm mb-4" method="post" action="<?= $url() ?>" enctype="multipart/form-data">
                 <?= Csrf::field() ?>
-                <h2 class="h5">Import voters</h2>
+                <h2 class="h5" id="add-voters">Import voters</h2>
                 <p class="small text-body-secondary">One voter per line: an identifier (student number, member ID or email), then optionally the name and email, separated by commas.</p>
 
                 <?php foreach (array_slice($errors, 0, 5) as $error): ?>
@@ -172,7 +172,7 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
 
         <?php if ($canIssue && $counts['total'] > 0): ?>
             <div class="card card-body shadow-sm mb-4">
-                <h2 class="h5">Email codes</h2>
+                <h2 class="h5" id="codes">Email codes</h2>
                 <?php if (!$canEmail): ?>
                     <p class="small text-body-secondary mb-0">Email is not set up on this server.</p>
                 <?php elseif ((int) $counts['with_email'] === 0): ?>
@@ -200,8 +200,8 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
             </div>
 
             <div class="card card-body shadow-sm mb-4">
-                <h2 class="h5">Download codes</h2>
-                <p class="small">Codes download as a CSV file and cannot be shown again. Anyone holding a code can vote with it, so give each one only to its voter and delete the file afterwards.</p>
+                <h2 class="h5" id="download-codes">Download codes</h2>
+                <p class="small">Codes download as a CSV file and cannot be shown again. Voters sign in with their voter ID and code together. Give each code only to its voter and delete the file afterwards.</p>
 
                 <?php if ($counts['without_code'] > 0): ?>
                     <form method="post" action="<?= $url('/codes') ?>">

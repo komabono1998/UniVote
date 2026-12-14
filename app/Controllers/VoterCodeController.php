@@ -98,7 +98,7 @@ final class VoterCodeController extends VoterBaseController
         }
 
         $stmt = $pdo->prepare(
-            'SELECT id, name, email FROM voters
+            'SELECT id, identifier, name, email FROM voters
              WHERE election_id = ? AND email IS NOT NULL AND has_voted = 0 AND code_emailed = 0
              ORDER BY id LIMIT ' . self::EMAIL_BATCH
         );

@@ -52,8 +52,12 @@ final class ElectionController extends Controller
         );
         $stmt->execute([$election['id']]);
 
+        $steps = Election::steps($election, Election::counts($this->pdo(), (int) $election['id']));
+
         View::render('elections/show', [
             'title'     => $election['title'],
+            'steps'     => $steps,
+            'next'      => Election::nextStep($steps),
             'election'  => $election,
             'positions' => Election::ballot($this->pdo(), (int) $election['id']),
             'turnout'   => $stmt->fetch(),
