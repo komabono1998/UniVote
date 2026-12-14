@@ -16,7 +16,7 @@ final class CodeMail
 
     /**
      * @param array $election with title, starts_at, ends_at and timezone
-     * @param array $voter with name
+     * @param array $voter with name and identifier
      */
     public static function body(array $election, array $voter, string $organizationName, string $appUrl, #[\SensitiveParameter] string $code): string
     {
@@ -30,6 +30,7 @@ final class CodeMail
 
         return 'Hello' . ($voter['name'] !== null ? " {$voter['name']}" : '') . ",\n\n"
             . "{$organizationName} invites you to vote in \"{$election['title']}\".\n\n"
+            . (isset($voter['identifier']) ? "Your voter ID: {$voter['identifier']}\n" : '')
             . "Your voting code: {$code}\n"
             . 'Vote here: ' . rtrim($appUrl, '/') . "/vote\n"
             . ($when !== '' ? "\n{$when}" : '')

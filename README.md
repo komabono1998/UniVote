@@ -13,6 +13,13 @@ Online voting for many organizations. Plain PHP 8.2 and MariaDB, no Composer or 
 
 3. Optional: copy `config/local.example.php` to `config/local.php` for local settings.
 4. Open <http://localhost/UniVote/>. <http://localhost/UniVote/health> checks the database connection.
+5. Optional: create your own account without going through sign-up or email. It asks for the password, so it never sits in a file or your command history:
+
+   ```
+   C:\xampp\php\php.exe bin\create-account.php you@example.com "Your organisation" "Your name"
+   ```
+
+   Run it again for the same email to set a new password.
 
 ## Email
 
@@ -72,11 +79,13 @@ See [DEPLOY.md](DEPLOY.md) for shared PHP hosting.
 ## Design decisions
 
 - **Tenancy:** each organization owns its organizers and elections. Every organizer query must filter by `organization_id`.
-- **Voter access:** the organizer imports a voter list; each voter gets a one-time code, emailed to them or downloaded, and stored only as a hash.
+- **Voter access:** the organizer imports a voter register; each voter gets a one-time code, emailed to them or downloaded, and stored only as a hash. To vote, a voter enters their voter ID and code together, and both must match the same row of that election's register, so a code on its own is not enough. Each code votes once: casting flips `has_voted` in the same transaction as the ballot.
 - **Ballot types:** single choice only for now.
 - **Interface:** Bootstrap 5, bundled in `public/assets/vendor/bootstrap` (no CDN, so the Content-Security-Policy stays `'self'`). Confirmations use `<details>` and work without JavaScript.
 - **Pausing:** a paused election keeps its ballots and accepts no votes until resumed. Pausing waits for ballots being cast, like closing.
 - **Candidate photos:** stored in `storage/uploads` under random names and served by `/photos/{name}`. With PHP's GD extension they are shrunk to 800 px and re-saved, which also strips location data.
+- **Results:** final results appear when an election is closed. While it is open or paused, staff who may see results can watch a live count (switch per election, on by default). The live count only moves on after at least `live_results_every` new ballots (default 10), so nobody can match a change in the count to the person who just voted. The page refreshes itself every 10 seconds (`public/assets/live.js`).
+- **Upgrades:** if the code is newer than the database, pages explain that `database/migrate.php` needs running, and `/health` answers 503 until it has.
 - **Wrong voting codes:** limited per network address (`code_failures_per_15_minutes`, default 50, generous because a campus often shares one address). Only failures are recorded.
 - **Secret ballot:** `ballots` has no voter reference, timestamp or sequential id. Casting a vote must, in one transaction, flip `voters.has_voted` from 0 to 1 (failing if it was already 1) and insert the ballot.
 - **Schema changes:** add a new numbered file in `database/migrations/`; never edit one that has been applied.

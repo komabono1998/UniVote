@@ -87,7 +87,7 @@ try {
 
     $voter = client($base);
     $voterToken = $voter('/vote')['token'];
-    $r = $voter('/vote', ['_token' => $voterToken, 'code' => $codes['S-1b']]);
+    $r = $voter('/vote', ['_token' => $voterToken, 'identifier' => 'S-1b', 'code' => $codes['S-1b']]);
     check('a voter reaches the ballot', $r['status'] === 303);
     $ballot = $voter('/vote/ballot')['body'];
     check('the ballot shows the photo and manifesto', str_contains($ballot, "photos/{$robin['photo']}") && str_contains($ballot, 'Line two'));
@@ -97,13 +97,13 @@ try {
     $r = $voter('/vote/cast', ['_token' => $voterToken, 'choice' => [$position => (string) $robin['id']]]);
     check('no casting while paused', $r['status'] === 303 && (int) value($pdo, 'SELECT has_voted FROM voters WHERE id = ?', [$sam]) === 0);
     $fresh = client($base);
-    $r = $fresh('/vote', ['_token' => $fresh('/vote')['token'], 'code' => $codes['S-1b']]);
+    $r = $fresh('/vote', ['_token' => $fresh('/vote')['token'], 'identifier' => 'S-1b', 'code' => $codes['S-1b']]);
     check('voters are told voting is paused', $r['status'] === 422 && str_contains($r['body'], 'paused'));
     check('a paused election cannot be paused again', $post("{$path}/pause")['status'] === 409);
 
     $post("{$path}/resume");
     check('election resumes', $status() === 'open');
-    $voter('/vote', ['_token' => $voterToken, 'code' => $codes['S-1b']]);
+    $voter('/vote', ['_token' => $voterToken, 'identifier' => 'S-1b', 'code' => $codes['S-1b']]);
     $voter('/vote/cast', ['_token' => $voter('/vote/ballot')['token'], 'choice' => [$position => (string) $robin['id']]]);
     check('voting works again after resuming', (int) value($pdo, 'SELECT has_voted FROM voters WHERE id = ?', [$sam]) === 1);
 
