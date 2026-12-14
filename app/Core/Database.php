@@ -16,6 +16,23 @@ final class Database
         return self::$shared ??= self::connect($db);
     }
 
+    /**
+     * Files in database/migrations that have not been applied to this database yet.
+     *
+     * @return list<string>
+     */
+    public static function pendingMigrations(PDO $pdo): array
+    {
+        $files = array_map('basename', glob(BASE_PATH . '/database/migrations/*.sql') ?: []);
+        try {
+            $applied = $pdo->query('SELECT name FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+        } catch (\PDOException) {
+            return $files; // no migrations table: the database was never set up
+        }
+
+        return array_values(array_diff($files, $applied));
+    }
+
     public static function connect(array $db, bool $selectDatabase = true): PDO
     {
         $dsn = "mysql:host={$db['host']};port={$db['port']};charset=utf8mb4";

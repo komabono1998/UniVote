@@ -11,8 +11,8 @@ Based on the "Key Functionalities and System Overview" specification (Bono Techn
 | 2.5 Elections | Create, schedule, several positions, open, pause, resume and close | Approval workflow, custom voting rules, eligibility rules, publication settings |
 | 2.6 Online voting | Code sign-in, mobile layout, photos and manifestos on the ballot, review, duplicate prevention, confirmation page | List of a voter's elections, receipts |
 | 2.7 Polling stations | Nothing | All of it |
-| 2.8 Monitoring | Registered voters and number voted | Percentages while open, charts, online versus supervised, station statistics, alerts |
-| 2.9 Results | Automatic count, per position, abstentions, ties, CSV, hidden until closed | Certification, publication to voters, PDF and Excel export |
+| 2.8 Monitoring | Registered voters, number voted, turnout percentages while open, dashboard | Online versus supervised, station statistics, alerts |
+| 2.9 Results | Automatic count, per position, abstentions, ties, CSV, live count while open (in steps of 10 ballots), final after closing | Certification, publication to voters, PDF and Excel export |
 | 2.10 Security | HTTPS, hashed credentials, one vote per code, limit on wrong codes, identity kept apart from ballots, audit log, role restrictions | Tamper-evident log, automated backups, recount procedure |
 | 3 Additional | Email notifications | SMS, branding, multiple languages, payments, support tools, API, custom URLs |
 | 4 Technology | PHP, MariaDB, Bootstrap 5 (bundled), XAMPP, automated tests on GitHub Actions | |

@@ -18,6 +18,9 @@ $config = [
     'signups_per_hour' => 5,
     // How many wrong voting codes one network address may enter in 15 minutes.
     'code_failures_per_15_minutes' => 50,
+    // Live results while voting move on only after this many new ballots, so staff cannot
+    // match a change in the count to the one person who just voted. Keep it at 5 or more.
+    'live_results_every' => 10,
     // Outgoing mail. Put real values in config/local.php, never in this file.
     'mail'     => [
         'host'         => '',

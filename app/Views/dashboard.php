@@ -189,6 +189,9 @@ if (Role::allows('organization.manage')) {
                                         <?php elseif ($key === 'closed' && Role::allows('results.view')): ?>
                                             <a class="btn btn-primary btn-sm" href="<?= $url("{$base}/results") ?>">View results</a>
                                         <?php else: ?>
+                                            <?php if ($election['live_results'] && Role::allows('results.view')): ?>
+                                                <a class="btn btn-danger btn-sm" href="<?= $url("{$base}/results") ?>">● Live results</a>
+                                            <?php endif; ?>
                                             <a class="btn btn-primary btn-sm" href="<?= $url($base) ?>">Manage voting</a>
                                         <?php endif; ?>
                                         <?php if (Role::allows('voters.view')): ?>

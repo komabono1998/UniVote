@@ -91,7 +91,7 @@ final class Election
     }
 
     /** Columns for each election, followed by the counts of counts(). Add a WHERE on e. */
-    public const COUNTS_SQL = 'SELECT e.id, e.title, e.status, e.starts_at, e.ends_at, o.timezone,
+    public const COUNTS_SQL = 'SELECT e.id, e.title, e.status, e.starts_at, e.ends_at, e.live_results, o.timezone,
             (SELECT COUNT(*) FROM positions p WHERE p.election_id = e.id) AS positions,
             (SELECT COUNT(*) FROM positions p WHERE p.election_id = e.id
                 AND NOT EXISTS (SELECT 1 FROM candidates c WHERE c.position_id = p.id)) AS empty_positions,

@@ -17,7 +17,7 @@ try {
     [$other, $otherToken] = signUp($base, $emails['b']);
     $post = fn (string $path, array $data = []): array => $owner($path, ['_token' => $token] + $data);
 
-    $election = basename($post('/elections', ['title' => "Vote test {$run}"])['location']);
+    $election = basename($post('/elections', ['title' => "Vote test {$run}", 'live_results' => '1'])['location']);
     $path = "/elections/{$election}";
     $status = fn (): string => value($pdo, 'SELECT status FROM elections WHERE id = ?', [$election]);
 
@@ -133,7 +133,10 @@ try {
 
     [$voter, $voterToken] = $enter($codes['v4']);
     check('turnout is shown to the organizer', str_contains($owner($path)['body'], '2 of 4'));
-    check('no results while open', $owner("{$path}/results")['status'] === 409 && $owner("{$path}/results.csv")['status'] === 409);
+    $r = $owner("{$path}/results");
+    check('while open, only a live count is shown, and none before 10 ballots', $r['status'] === 200
+        && str_contains($r['body'], 'Live results') && str_contains($r['body'], 'appears after the first 10 ballots') && !str_contains($r['body'], 'Most votes'));
+    check('no results file while open', $owner("{$path}/results.csv")['status'] === 409);
     $post("{$path}/close");
     check('election closes', $status() === 'closed');
     $r = $voter('/vote/cast', ['_token' => $voterToken] + $choice);

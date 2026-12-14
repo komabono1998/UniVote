@@ -32,7 +32,7 @@ final class ElectionController extends Controller
         }
 
         $this->pdo()->prepare(
-            'INSERT INTO elections (organization_id, title, description, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)'
+            'INSERT INTO elections (organization_id, title, description, starts_at, ends_at, live_results) VALUES (?, ?, ?, ?, ?, ?)'
         )->execute([$user['organization_id'], ...$this->columns($data)]);
         $id = $this->pdo()->lastInsertId();
 
@@ -122,6 +122,7 @@ final class ElectionController extends Controller
             'description' => (string) $election['description'],
             'starts_at'   => $this->toInput($election['starts_at']),
             'ends_at'     => $this->toInput($election['ends_at']),
+            'live_results' => (string) $election['live_results'],
         ]);
     }
 
@@ -136,7 +137,7 @@ final class ElectionController extends Controller
             return;
         }
 
-        $this->pdo()->prepare('UPDATE elections SET title = ?, description = ?, starts_at = ?, ends_at = ? WHERE id = ?')
+        $this->pdo()->prepare('UPDATE elections SET title = ?, description = ?, starts_at = ?, ends_at = ?, live_results = ? WHERE id = ?')
             ->execute([...$this->columns($data), $election['id']]);
 
         $this->audit($user, 'election.updated', "election {$election['id']}");
@@ -191,6 +192,7 @@ final class ElectionController extends Controller
             'description' => trim($this->input('description')),
             'starts_at'   => $this->input('starts_at'),
             'ends_at'     => $this->input('ends_at'),
+            'live_results' => $this->input('live_results') === '1' ? '1' : '0',
         ];
         $errors = [];
 
@@ -212,7 +214,7 @@ final class ElectionController extends Controller
         return [$data, $errors];
     }
 
-    /** Validated values in the order title, description, starts_at, ends_at. */
+    /** Validated values in the order title, description, starts_at, ends_at, live_results. */
     private function columns(array $data): array
     {
         return [
@@ -220,6 +222,7 @@ final class ElectionController extends Controller
             $data['description'] !== '' ? $data['description'] : null,
             $this->parseDate($data['starts_at'])?->format('Y-m-d H:i:s'),
             $this->parseDate($data['ends_at'])?->format('Y-m-d H:i:s'),
+            (int) $data['live_results'],
         ];
     }
 
