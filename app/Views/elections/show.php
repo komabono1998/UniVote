@@ -31,6 +31,38 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
     (<?= View::e(Election::timezone($election)->getName()) ?> time)
 </p>
 
+<section class="card border-0 shadow-sm mb-4" aria-labelledby="setup-heading">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
+            <h2 class="h6 fw-bold mb-0" id="setup-heading">
+                <?= $next === null ? 'All steps done' : View::e(count(array_filter($steps, fn ($s) => $s['done'])) . ' of ' . count($steps) . ' steps done') ?>
+            </h2>
+            <?php if ($election['status'] === 'draft'): ?><span class="small text-body-secondary">The ballot and voter register lock when voting opens.</span><?php endif; ?>
+        </div>
+        <ol class="setup-steps list-unstyled mb-0">
+            <?php foreach ($steps as $i => $step):
+                $current = $next !== null && $step['key'] === $next['key'];
+                $tag = $step['path'] !== '' ? 'a' : 'div'; ?>
+                <li>
+                    <<?= $tag ?> class="setup-step h-100<?= $step['done'] ? ' done' : '' ?><?= $current ? ' current' : '' ?>"<?= $tag === 'a' ? ' href="' . $url($step['path']) . '"' : '' ?><?= $current ? ' aria-current="step"' : '' ?>>
+                        <span class="num"><?= $step['done'] ? '✓' : $i + 1 ?></span>
+                        <span>
+                            <span class="label"><?= View::e($step['label']) ?></span>
+                            <span class="hint"><?= View::e($step['hint']) ?></span>
+                        </span>
+                    </<?= $tag ?>>
+                </li>
+            <?php endforeach; ?>
+        </ol>
+        <?php if ($next !== null && $election['status'] === 'draft'): ?>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-3 border-top">
+                <span><span class="text-body-secondary">Next:</span> <strong><?= View::e($next['label']) ?></strong> <span class="text-body-secondary">· <?= View::e($next['hint']) ?></span></span>
+                <a class="btn btn-primary" href="<?= $url($next['path']) ?>"><?= View::e($next['key'] === 'open' ? 'Review and open' : 'Go to ' . strtolower($next['label'])) ?> →</a>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
+
 <div class="d-flex flex-wrap gap-2 mb-4">
     <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-primary btn-sm" href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
     <?php if ($draft): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/edit') ?>">Edit details</a><?php endif; ?>
@@ -41,7 +73,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
     <div class="col-lg-4 order-lg-2">
         <div class="card shadow-sm">
             <div class="card-body">
-                <h2 class="h5">Voting</h2>
+                <h2 class="h5" id="voting">Voting</h2>
                 <?php if ($election['status'] === 'draft'): ?>
                     <?php if ($blockers !== []): ?>
                         <p class="mb-2">Before this election can open:</p>
@@ -102,7 +134,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
     </div>
 
     <div class="col-lg-8 order-lg-1">
-        <h2 class="h5 mb-3">Positions and candidates</h2>
+        <h2 class="h5 mb-3" id="ballot">Positions and candidates</h2>
         <?php if ($positions === []): ?>
             <p class="text-body-secondary">No positions yet.</p>
         <?php endif; ?>

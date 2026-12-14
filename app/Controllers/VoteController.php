@@ -49,30 +49,38 @@ final class VoteController extends Controller
 
             return;
         }
-        $hash = VotingCode::hash($this->input('code'));
+        // Both must match the same row of the voter register, so a leaked code alone is not enough.
+        $identifier = trim($this->input('identifier'));
+        $code = trim($this->input('code'));
+        if ($identifier === '' || $code === '') {
+            $this->codeForm('Enter your voter ID and your voting code.', 422, $identifier);
+
+            return;
+        }
+        $hash = VotingCode::hash($code);
 
         $stmt = $this->pdo()->prepare(
             'SELECT v.id, v.has_voted, e.status, e.starts_at, e.ends_at, o.timezone, o.status AS organization_status
              FROM voters v
              JOIN elections e ON e.id = v.election_id
              JOIN organizations o ON o.id = e.organization_id
-             WHERE v.code_hash = ?'
+             WHERE v.code_hash = ? AND v.identifier = ?'
         );
-        $stmt->execute([$hash]);
+        $stmt->execute([$hash, $identifier]);
         $voter = $stmt->fetch();
         if (!$voter) {
             $throttle->recordFailure();
         }
 
         $error = match (true) {
-            !$voter                                    => 'That code is not valid. Check it and try again.',
-            (bool) $voter['has_voted']                 => 'This code has already been used to vote.',
+            !$voter                                    => 'That voter ID and code are not on the voter register together. Check both and try again.',
+            (bool) $voter['has_voted']                 => 'You have already voted in this election. Each voter can vote only once.',
             $voter['organization_status'] !== 'approved' => self::UNAVAILABLE,
             Election::votingState($voter) !== 'running' => self::STATE_MESSAGES[Election::votingState($voter)],
             default                                    => null,
         };
         if ($error !== null) {
-            $this->codeForm($error, 422);
+            $this->codeForm($error, 422, $identifier);
 
             return;
         }
@@ -242,9 +250,9 @@ final class VoteController extends Controller
         View::redirect('vote');
     }
 
-    private function codeForm(?string $error = null, int $status = 200): void
+    private function codeForm(?string $error = null, int $status = 200, string $identifier = ''): void
     {
-        View::render('vote/code', ['title' => 'Vote', 'error' => $error], $status);
+        View::render('vote/code', ['title' => 'Vote', 'error' => $error, 'identifier' => $identifier], $status);
     }
 
     private function ballotForm(array $voter, array $positions, array $choices, ?string $error = null, int $status = 200): void

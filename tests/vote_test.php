@@ -41,11 +41,12 @@ try {
     check('four codes issued', count($codes) === 4);
 
     /** Enters a code in a fresh browser and returns [client, token, response]. */
-    $enter = function (string $code) use ($base): array {
+    $enter = function (string $code, ?string $identifier = null) use ($base, &$codes): array {
         $voter = client($base);
         $voterToken = $voter('/vote')['token'];
+        $identifier ??= array_search(strtoupper($code), $codes, true) ?: 'nobody';
 
-        return [$voter, $voterToken, $voter('/vote', ['_token' => $voterToken, 'code' => $code])];
+        return [$voter, $voterToken, $voter('/vote', ['_token' => $voterToken, 'identifier' => $identifier, 'code' => $code])];
     };
 
     [, , $r] = $enter($codes['v1']);
@@ -58,6 +59,14 @@ try {
 
     [, , $r] = $enter('AAAA-BBBB-CCCC-DDDD');
     check('wrong code is refused', $r['status'] === 422);
+    [, , $r] = $enter($codes['v1'], 'v2');
+    check("a code with someone else's voter ID is refused", $r['status'] === 422 && str_contains($r['body'], 'voter register'));
+    [, , $r] = $enter($codes['v1'], 'not-on-the-list');
+    check('a voter ID that is not on the register is refused', $r['status'] === 422);
+    [, , $r] = $enter($codes['v1'], '');
+    check('the voter ID is required', $r['status'] === 422 && str_contains($r['body'], 'voter ID'));
+    [, , $r] = $enter($codes['v1'], ' V1 ');
+    check('the voter ID ignores case and spaces', str_ends_with($r['location'], '/vote/ballot'));
 
     $pdo->prepare('UPDATE elections SET starts_at = NOW() + INTERVAL 2 DAY WHERE id = ?')->execute([$election]);
     [, , $r] = $enter($codes['v1']);
@@ -89,7 +98,7 @@ try {
     check('voter is marked as voted', (int) value($pdo, 'SELECT has_voted FROM voters WHERE code_hash = ?', [VotingCode::hash($codes['v1'])]) === 1);
     check('casting again does nothing', $voter('/vote/cast', $choice)['status'] === 303 && $ballots() === 1);
     [, , $r] = $enter($codes['v1']);
-    check('used code is refused', str_contains($r['body'], 'already been used'));
+    check('used code is refused', str_contains($r['body'], 'already voted'));
 
     // The same code in two browsers, both casting at the same moment.
     $multi = curl_multi_init();
@@ -100,7 +109,7 @@ try {
         curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '', CURLOPT_HEADER => true]);
         curl_setopt($curl, CURLOPT_URL, "{$base}/vote");
         preg_match('/name="_token" value="([a-f0-9]+)"/', curl_exec($curl), $found);
-        curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query(['_token' => $found[1], 'code' => $codes['v2']]));
+        curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query(['_token' => $found[1], 'identifier' => 'v2', 'code' => $codes['v2']]));
         curl_exec($curl);
         // Entering a code keeps the CSRF token.
         curl_setopt($curl, CURLOPT_URL, "{$servers[$i]}/vote/cast");
