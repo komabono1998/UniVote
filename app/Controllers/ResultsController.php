@@ -29,6 +29,7 @@ final class ResultsController extends Controller
 
         header('Content-Type: text/csv; charset=utf-8');
         header("Content-Disposition: attachment; filename=\"results-election-{$election['id']}.csv\"");
+        header('Cache-Control: no-store');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF");
         $row = fn (array $cells) => fputcsv($out, $cells, ',', '"', '');
