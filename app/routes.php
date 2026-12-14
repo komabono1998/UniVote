@@ -9,12 +9,14 @@ use App\Controllers\DashboardController;
 use App\Controllers\ElectionController;
 use App\Controllers\HomeController;
 use App\Controllers\PasswordResetController;
+use App\Controllers\PhotoController;
 use App\Controllers\PlatformController;
 use App\Controllers\ResultsController;
 use App\Controllers\SettingsController;
 use App\Controllers\StaffController;
 use App\Controllers\VerificationController;
 use App\Controllers\VoteController;
+use App\Controllers\VoterCodeController;
 use App\Controllers\VoterController;
 use App\Core\Router;
 
@@ -54,7 +56,11 @@ return function (Router $router, array $config): void {
     $router->post('/elections/{id}/delete', [$elections, 'delete']);
 
     $router->post('/elections/{id}/open', [$elections, 'open']);
+    $router->post('/elections/{id}/pause', [$elections, 'pause']);
+    $router->post('/elections/{id}/resume', [$elections, 'resume']);
     $router->post('/elections/{id}/close', [$elections, 'close']);
+
+    $router->get('/photos/{file}', [new PhotoController(), 'show']);
 
     $staff = new StaffController($config);
     $router->get('/staff', [$staff, 'index']);
@@ -92,12 +98,18 @@ return function (Router $router, array $config): void {
     $voters = new VoterController($config);
     $router->get('/elections/{id}/voters', [$voters, 'index']);
     $router->post('/elections/{id}/voters', [$voters, 'import']);
-    $router->post('/elections/{id}/voters/codes', [$voters, 'codes']);
-    $router->post('/elections/{id}/voters/email', [$voters, 'emailCodes']);
-    $router->post('/elections/{id}/voters/{voterId}/email', [$voters, 'emailCode']);
+    $router->post('/elections/{id}/voters/add', [$voters, 'add']);
     $router->post('/elections/{id}/voters/delete-all', [$voters, 'deleteAll']);
-    $router->post('/elections/{id}/voters/{voterId}/code', [$voters, 'resetCode']);
+    $router->get('/elections/{id}/voters/{voterId}/edit', [$voters, 'edit']);
     $router->post('/elections/{id}/voters/{voterId}/delete', [$voters, 'delete']);
+
+    $codes = new VoterCodeController($config);
+    $router->post('/elections/{id}/voters/codes', [$codes, 'codes']);
+    $router->post('/elections/{id}/voters/email', [$codes, 'emailCodes']);
+    $router->post('/elections/{id}/voters/{voterId}/email', [$codes, 'emailCode']);
+    $router->post('/elections/{id}/voters/{voterId}/code', [$codes, 'resetCode']);
+    // After the fixed paths above, so "codes" and "email" are never read as a voter id.
+    $router->post('/elections/{id}/voters/{voterId}', [$voters, 'update']);
 
     $setup = new BallotSetupController($config);
     $positions = '/elections/{id}/positions';

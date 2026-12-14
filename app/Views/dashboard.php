@@ -4,24 +4,29 @@ use App\Core\Role;
 use App\Core\View;
 
 ?>
-<h1><?= View::e($user['organization_name']) ?></h1>
-<p>Signed in as <?= View::e($user['name']) ?> (<?= View::e(Role::LABELS[$user['role']]) ?>).</p>
-
-<div class="card">
-    <h2>Elections</h2>
-    <?php if ($elections === []): ?>
-        <p>No elections yet.</p>
-    <?php else: ?>
-        <ul>
-            <?php foreach ($elections as $election): ?>
-                <li>
-                    <a href="<?= View::e(View::url("elections/{$election['id']}")) ?>"><?= View::e($election['title']) ?></a>
-                    <span class="badge"><?= View::e($election['status']) ?></span>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    <?php endif; ?>
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="h3 mb-1"><?= View::e($user['organization_name']) ?></h1>
+        <p class="text-body-secondary mb-0">Signed in as <?= View::e($user['name']) ?> (<?= View::e(Role::LABELS[$user['role']]) ?>).</p>
+    </div>
     <?php if (Role::allows('elections.manage')): ?>
-        <p><a class="button" href="<?= View::e(View::url('elections/new')) ?>">New election</a></p>
+        <a class="btn btn-primary" href="<?= View::e(View::url('elections/new')) ?>">New election</a>
+    <?php endif; ?>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-body"><h2 class="h6 mb-0">Elections</h2></div>
+    <?php if ($elections === []): ?>
+        <div class="card-body text-body-secondary">No elections yet.</div>
+    <?php else: ?>
+        <div class="list-group list-group-flush">
+            <?php foreach ($elections as $election): ?>
+                <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-3"
+                   href="<?= View::e(View::url("elections/{$election['id']}")) ?>">
+                    <span class="break"><?= View::e($election['title']) ?></span>
+                    <?= View::status($election['status']) ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
     <?php endif; ?>
 </div>

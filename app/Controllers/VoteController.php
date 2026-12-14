@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\CodeThrottle;
 use App\Core\Election;
 use App\Core\View;
 use App\Core\VotingCode;
@@ -26,6 +27,7 @@ final class VoteController extends Controller
         'draft'     => 'This election is not open yet.',
         'scheduled' => 'Voting has not started yet.',
         'ended'     => 'Voting has ended.',
+        'paused'    => 'Voting is paused for the moment. Try again later.',
         'closed'    => 'This election is closed.',
     ];
 
@@ -37,6 +39,16 @@ final class VoteController extends Controller
     public function enter(): void
     {
         unset($_SESSION['voter']);
+        $throttle = new CodeThrottle(
+            $this->pdo(),
+            $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+            (int) $this->config['code_failures_per_15_minutes']
+        );
+        if ($throttle->isBlocked()) {
+            $this->codeForm('Too many wrong codes from your network. Wait 15 minutes and try again.', 429);
+
+            return;
+        }
         $hash = VotingCode::hash($this->input('code'));
 
         $stmt = $this->pdo()->prepare(
@@ -48,6 +60,9 @@ final class VoteController extends Controller
         );
         $stmt->execute([$hash]);
         $voter = $stmt->fetch();
+        if (!$voter) {
+            $throttle->recordFailure();
+        }
 
         $error = match (true) {
             !$voter                                    => 'That code is not valid. Check it and try again.',

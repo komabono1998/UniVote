@@ -78,6 +78,31 @@ abstract class Controller
         return [$user, $election];
     }
 
+    /**
+     * Runs the callback in a database transaction and returns its result.
+     * Anything thrown rolls the transaction back and is passed on.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    protected function transaction(callable $work): mixed
+    {
+        $pdo = $this->pdo();
+        $pdo->beginTransaction();
+        try {
+            $result = $work();
+            $pdo->commit();
+
+            return $result;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     protected function audit(array $user, string $action, ?string $details = null): void
     {
         Audit::record($this->pdo(), (int) $user['organization_id'], (int) $user['id'], $action, $details);

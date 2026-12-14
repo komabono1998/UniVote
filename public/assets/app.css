@@ -1,242 +1,168 @@
-:root {
-    --bg: #f6f7f9;
-    --surface: #ffffff;
-    --text: #1b1f27;
-    --muted: #5b6270;
-    --accent: #2447b3;
-    --border: #dde1e8;
-}
+/* UniVote additions to Bootstrap 5 (assets/vendor/bootstrap). Keep this file small. */
 
-* { box-sizing: border-box; }
+:root {
+    --uv-brand: #2447b3;
+    --uv-brand-dark: #1b3790;
+}
 
 body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
 }
 
-header {
+main { flex: 1 0 auto; }
+
+.navbar-brand {
+    color: var(--uv-brand) !important;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--uv-brand);
+    --bs-btn-border-color: var(--uv-brand);
+    --bs-btn-hover-bg: var(--uv-brand-dark);
+    --bs-btn-hover-border-color: var(--uv-brand-dark);
+    --bs-btn-active-bg: var(--uv-brand-dark);
+    --bs-btn-active-border-color: var(--uv-brand-dark);
+    --bs-btn-disabled-bg: var(--uv-brand);
+    --bs-btn-disabled-border-color: var(--uv-brand);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--uv-brand);
+    --bs-btn-border-color: var(--uv-brand);
+    --bs-btn-hover-bg: var(--uv-brand);
+    --bs-btn-hover-border-color: var(--uv-brand);
+    --bs-btn-active-bg: var(--uv-brand-dark);
+    --bs-btn-active-border-color: var(--uv-brand-dark);
+}
+
+a { color: var(--uv-brand); }
+
+.card-header h2, .card-header h3, fieldset legend.card-header { font-weight: 600; }
+
+/* Forms and pages that read best in one narrow column. */
+.narrow {
+    max-width: 480px;
+    margin-inline: auto;
+}
+
+.readable { max-width: 760px; }
+
+.multiline { white-space: pre-line; }
+
+.break { overflow-wrap: anywhere; }
+
+/* A <details> that asks for confirmation before a form is shown. Works without JavaScript. */
+details.confirm > summary {
+    display: inline-block;
+    color: var(--uv-brand);
+    cursor: pointer;
+    list-style: none;
+}
+
+details.confirm > summary::-webkit-details-marker { display: none; }
+
+details.confirm.text-danger > summary { color: var(--bs-danger); }
+
+details.confirm[open] > summary { margin-bottom: 0.5rem; font-weight: 600; }
+
+details.confirm[open] {
+    flex-basis: 100%;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+}
+
+.row-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 24px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    gap: 0.25rem 1rem;
 }
 
-.brand {
-    color: var(--accent);
-    font-weight: 700;
-    text-decoration: none;
-}
+.row-actions form { margin: 0; }
 
-main {
-    max-width: 720px;
-    margin: 48px auto;
-    padding: 0 16px;
-}
-
-h1 { line-height: 1.25; }
-
-p { color: var(--muted); }
-
-a { color: var(--accent); }
-
-nav {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-nav form { margin: 0; }
-
-.card {
-    padding: 24px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-}
-
-.card h2 { margin-top: 0; }
-
-label {
-    display: block;
-    margin: 14px 0 4px;
-    font-weight: 600;
-}
-
-input, textarea, select {
-    display: block;
-    width: 100%;
-    padding: 9px 11px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font: inherit;
-}
-
-button {
-    margin-top: 20px;
-    padding: 10px 18px;
-    background: var(--accent);
-    color: #fff;
-    border: 0;
-    border-radius: 6px;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-button.link {
-    margin: 0;
+.btn-inline {
     padding: 0;
+    border: 0;
     background: none;
-    color: var(--accent);
-    font-weight: 400;
+    color: var(--uv-brand);
     text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
-.error {
-    margin: 4px 0 0;
-    color: #b3261e;
+.btn-inline:hover { color: var(--uv-brand-dark); }
+
+/* Candidate photos */
+.candidate-photo {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 50%;
+    background: var(--bs-secondary-bg);
 }
 
-.card { margin-bottom: 20px; }
+.candidate-photo.lg { width: 72px; height: 72px; }
 
-.card h3 { margin-top: 0; }
-
-a.button {
-    display: inline-block;
-    padding: 10px 18px;
-    background: var(--accent);
-    color: #fff;
-    border-radius: 6px;
+.candidate-initial {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--bs-secondary-color);
     font-weight: 600;
-    text-decoration: none;
+    font-size: 1.25rem;
 }
 
-button.danger { background: #b3261e; }
-
-.badge {
-    padding: 2px 10px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--muted);
-    font-size: 0.75rem;
-    font-weight: 400;
-    vertical-align: middle;
-}
-
-.flash {
-    padding: 10px 14px;
-    background: #e7f4ea;
-    border-radius: 6px;
-    color: #1d5b2c;
-}
-
-.flash-error {
-    background: #fbeaea;
-    color: #b3261e;
-}
-
-.multiline {
-    margin: 4px 0;
-    white-space: pre-line;
-}
-
-.candidates { padding: 0; list-style: none; }
-
-.candidates li {
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
-}
-
-.actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 20px;
-    margin-top: 8px;
-}
-
-.actions details[open] { flex-basis: 100%; }
-
-summary {
-    color: var(--accent);
+/* Ballot */
+.ballot-option {
     cursor: pointer;
 }
 
-.danger-zone summary { color: #b3261e; }
-
-.table-wrap { overflow-x: auto; }
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-th, td {
-    padding: 8px 10px 8px 0;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-}
-
-.sub {
-    display: block;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-}
-
-.row-actions form {
-    white-space: nowrap;
-    display: inline-block;
-    margin: 0 10px 0 0;
-}
-
-fieldset.card { margin: 0 0 20px; }
-
-legend {
-    padding: 0 6px;
-    font-weight: 700;
-}
-
-label.option {
-    display: flex;
-    gap: 12px;
-    align-items: baseline;
+.ballot-option .form-check-input {
+    flex: none;
+    width: 1.35em;
+    height: 1.35em;
     margin: 0;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
-    font-weight: 400;
-    cursor: pointer;
 }
 
-label.option input { width: auto; }
+.ballot-option:has(.form-check-input:checked) {
+    background: rgba(36, 71, 179, 0.07);
+    border-color: rgba(36, 71, 179, 0.35);
+    z-index: 1;
+}
 
-label.option small {
+/* Results */
+progress.result-bar {
     display: block;
-    color: var(--muted);
-}
-
-button + button.link { margin-left: 16px; }
-
-.result {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 4px 12px;
-    margin-bottom: 16px;
-}
-
-.result progress {
-    grid-column: 1 / -1;
     width: 100%;
-    height: 10px;
-    accent-color: var(--accent);
+    height: 0.6rem;
+    accent-color: var(--uv-brand);
 }
 
-.code {
-    color: var(--text);
-    font: 700 1.5rem/1.4 ui-monospace, Consolas, monospace;
+.code-display {
+    font: 700 1.6rem/1.4 var(--bs-font-monospace);
+    letter-spacing: 0.04em;
     text-align: center;
 }
+
+.stat {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.hero {
+    padding: 3.5rem 0 2.5rem;
+}
+
+.hero h1 {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.min-w-0 { min-width: 0; }

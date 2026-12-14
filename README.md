@@ -43,18 +43,16 @@ A **Platform** link then appears for that account, and new organisations wait fo
 With MySQL running and the database migrated (the tests start their own web server and send no real mail):
 
 ```
-C:\xampp\php\php.exe tests\auth_test.php
-C:\xampp\php\php.exe tests\election_test.php
-C:\xampp\php\php.exe tests\voter_test.php
-C:\xampp\php\php.exe tests\vote_test.php
-C:\xampp\php\php.exe tests\mail_test.php
-C:
-mpp\php\php.exe tests\deploy_test.php
-C:
-mpp\php\php.exe tests\staff_test.php
+C:\xampp\php\php.exe bin\run-tests.php
 ```
 
-They sign up temporary organizations through the web pages and remove them afterwards.
+This checks every PHP file for syntax errors, then runs each `tests/*_test.php`. To run only some, name them: `bin\run-tests.php vote voter`. They sign up temporary organizations through the web pages and remove them afterwards. GitHub runs the same command on every push (`.github/workflows/tests.yml`).
+
+For a quick local server without Apache: `C:\xampp\php\php.exe -S 127.0.0.1:8000 -t public public\index.php`.
+
+## Housekeeping
+
+The app tidies up expired links and old rate-limit records as it goes. On a busy server, also run `bin/cleanup.php` once a day (cron, or Task Scheduler on Windows); it removes those plus abandoned sign-ups and stale session files.
 
 ## Deploying
 
@@ -68,13 +66,18 @@ See [DEPLOY.md](DEPLOY.md) for shared PHP hosting.
 | `app/` | Routes, controllers, views, core classes |
 | `config/` | Settings |
 | `database/` | Migration runner and SQL migrations |
-| `storage/` | Logs |
+| `storage/` | Logs, sessions and candidate photos (never served directly) |
+| `bin/` | Command-line tools: tests, cleanup, release build, mail check |
 
 ## Design decisions
 
 - **Tenancy:** each organization owns its organizers and elections. Every organizer query must filter by `organization_id`.
 - **Voter access:** the organizer imports a voter list; each voter gets a one-time code, emailed to them or downloaded, and stored only as a hash.
 - **Ballot types:** single choice only for now.
+- **Interface:** Bootstrap 5, bundled in `public/assets/vendor/bootstrap` (no CDN, so the Content-Security-Policy stays `'self'`). Confirmations use `<details>` and work without JavaScript.
+- **Pausing:** a paused election keeps its ballots and accepts no votes until resumed. Pausing waits for ballots being cast, like closing.
+- **Candidate photos:** stored in `storage/uploads` under random names and served by `/photos/{name}`. With PHP's GD extension they are shrunk to 800 px and re-saved, which also strips location data.
+- **Wrong voting codes:** limited per network address (`code_failures_per_15_minutes`, default 50, generous because a campus often shares one address). Only failures are recorded.
 - **Secret ballot:** `ballots` has no voter reference, timestamp or sequential id. Casting a vote must, in one transaction, flip `voters.has_voted` from 0 to 1 (failing if it was already 1) and insert the ballot.
 - **Schema changes:** add a new numbered file in `database/migrations/`; never edit one that has been applied.
 

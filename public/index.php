@@ -6,6 +6,14 @@ use App\Core\Csrf;
 use App\Core\Router;
 use App\Core\View;
 
+// Under PHP's built-in server (php -S ... public/index.php), let it serve existing files such as CSS.
+if (PHP_SAPI === 'cli-server') {
+    $file = realpath(__DIR__ . rawurldecode((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)));
+    if ($file !== false && is_file($file) && str_starts_with($file, __DIR__ . DIRECTORY_SEPARATOR) && $file !== __FILE__) {
+        return false;
+    }
+}
+
 $config = require dirname(__DIR__) . '/app/bootstrap.php';
 
 // Many shared hosts end HTTPS at a proxy and only say so in X-Forwarded-Proto.
@@ -44,7 +52,10 @@ session_start();
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
+header('Cross-Origin-Opener-Policy: same-origin');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+// Bootstrap draws its small icons (select arrows, checkboxes, the menu button) as data: images.
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'");
 
 $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
 

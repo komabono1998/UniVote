@@ -2,7 +2,7 @@
 
 ## What your host needs
 
-- PHP 8.2 or newer with `pdo_mysql`, `mbstring` and `openssl`
+- PHP 8.2 or newer with `pdo_mysql`, `mbstring` and `openssl` (`gd` recommended, for shrinking candidate photos)
 - MariaDB or MySQL (UniVote has only been tested on MariaDB 10.4)
 - Apache or LiteSpeed with `.htaccess` and URL rewriting
 - An SSL certificate (most hosts include a free one)
@@ -39,10 +39,11 @@ On the server, copy `config/local.production.example.php` to `config/local.php` 
 | `http://your-domain/` | Redirects to `https://` |
 | `https://your-domain/config/local.php` | Forbidden or not found, **never** the file's contents or a blank page |
 | `https://your-domain/storage/logs/app.log` | Forbidden or not found |
+| `https://your-domain/storage/uploads/` | Forbidden or not found |
 
 Then register your organization. If the confirmation email arrives, mail works. Run a small test election from start to results before a real one.
 
-If something fails, read `storage/logs/app.log` in the host's file manager. `storage/logs` and `storage/sessions` must be writable.
+If something fails, read `storage/logs/app.log` in the host's file manager. `storage/logs`, `storage/sessions` and `storage/uploads` must be writable.
 
 ## Common problems
 
@@ -59,6 +60,12 @@ Use the host's backup tool or phpMyAdmin's export, and keep copies somewhere els
 ## Updating later
 
 Back up first, then upload the new files over the old ones (your `config/local.php` is not in the package, so it is kept). If `database/migrations/` has files that are new since your last upload, import each one in phpMyAdmin in number order.
+
+### Updating to the Bootstrap release
+
+This release adds `006_code_attempts.sql` and `007_pause_voters_candidate_profiles.sql`. With no election open: back up, import both in phpMyAdmin in that order, then upload the new files. Make sure `storage/uploads` exists and is writable. Candidate photos live there, so include that folder in your file backups.
+
+If your host offers cron jobs, schedule `php bin/cleanup.php` daily. `bin/` is not in the package, so upload that one file to the same place first.
 
 ### Updating from the first release
 

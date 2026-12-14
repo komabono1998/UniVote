@@ -4,24 +4,19 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\Election;
-use App\Core\MailException;
 use App\Core\Mailer;
 use App\Core\View;
 use App\Core\VoterList;
-use App\Core\VotingCode;
-use DateTimeImmutable;
 use PDOException;
 
 /**
  * Voter list of one election. The list can change only while the election is a draft;
- * codes can be issued until it closes, so a lost code can be replaced during voting.
+ * codes can be issued until it closes (see VoterCodeController).
  */
-final class VoterController extends Controller
+final class VoterController extends VoterBaseController
 {
     private const PER_PAGE = 100;
     private const MAX_UPLOAD_BYTES = 1_000_000;
-    private const EMAIL_BATCH = 50; // keeps each request well within the time limit
 
     public function index(string $id): void
     {
@@ -66,19 +61,14 @@ final class VoterController extends Controller
         $added = 0;
         $updated = 0;
 
-        $pdo->beginTransaction();
-        try {
+        $this->transaction(function () use ($rows, $insert, $election, &$added, &$updated): void {
             foreach ($rows as [$identifier, $name, $email]) {
                 $insert->execute([$election['id'], $identifier, $name, $email]);
                 // MariaDB reports 1 for a new row, 2 for a changed one and 0 for no change.
                 $added += $insert->rowCount() === 1 ? 1 : 0;
                 $updated += $insert->rowCount() === 2 ? 1 : 0;
             }
-            $pdo->commit();
-        } catch (PDOException $e) {
-            $pdo->rollBack();
-            throw $e;
-        }
+        });
 
         $skipped = count($rows) - $added - $updated;
         $this->audit($user, 'voters.imported', "election {$election['id']}: {$added} added");
@@ -88,220 +78,86 @@ final class VoterController extends Controller
         $this->back($election);
     }
 
-    /** Issues codes and sends them as a CSV download. This is the only time they can be read. */
-    public function codes(string $id): void
+    /** Adds one voter to a draft election's list. */
+    public function add(string $id): void
     {
-        [$user, $election] = $this->openForCodes($id);
-        $replace = $this->input('replace') === '1';
-        $pdo = $this->pdo();
+        [$user, $election] = $this->draftElection($id);
+        $fields = $this->voterFields();
 
-        $pdo->beginTransaction();
-        try {
-            $stmt = $pdo->prepare(
-                'SELECT id, identifier, name FROM voters WHERE election_id = ? AND has_voted = 0'
-                . ($replace ? '' : ' AND code_hash IS NULL')
-                . ' ORDER BY identifier FOR UPDATE'
-            );
-            $stmt->execute([$election['id']]);
-            $voters = $stmt->fetchAll();
-
-            $update = $pdo->prepare('UPDATE voters SET code_hash = ?, code_emailed = 0 WHERE id = ?');
-            foreach ($voters as &$voter) {
-                $voter['code'] = VotingCode::generate();
-                $update->execute([VotingCode::hash($voter['code']), $voter['id']]);
-            }
-            unset($voter);
-
-            $pdo->commit();
-        } catch (PDOException $e) {
-            $pdo->rollBack();
-            throw $e;
-        }
-
-        if ($voters === []) {
-            View::flash('There are no voters waiting for a code.', true);
-            $this->back($election);
-        }
-
-        $count = count($voters);
-        $this->audit($user, $replace ? 'voters.codes_replaced' : 'voters.codes_generated', "election {$election['id']}: {$count}");
-
-        header('Content-Type: text/csv; charset=utf-8');
-        header("Content-Disposition: attachment; filename=\"voting-codes-election-{$election['id']}.csv\"");
-        header('Cache-Control: no-store');
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['identifier', 'name', 'voting_code'], ',', '"', '');
-        foreach ($voters as $voter) {
-            fputcsv($out, [
-                VoterList::safeCell($voter['identifier']),
-                VoterList::safeCell((string) $voter['name']),
-                $voter['code'],
-            ], ',', '"', '');
-        }
-    }
-
-    /** Replaces one voter's code and shows it once. The old code stops working. */
-    public function resetCode(string $id, string $voterId): void
-    {
-        [$user, $election] = $this->openForCodes($id);
-        $voter = $this->voter($election, $voterId);
-        $code = VotingCode::generate();
-
-        $stmt = $this->pdo()->prepare('UPDATE voters SET code_hash = ?, code_emailed = 0 WHERE id = ? AND has_voted = 0');
-        $stmt->execute([VotingCode::hash($code), $voter['id']]);
-        if ($stmt->rowCount() === 0) {
-            View::abort(409, 'Already voted', 'This voter has already voted.');
-        }
-
-        $this->audit($user, 'voter.code_reset', "election {$election['id']}, voter {$voter['id']}");
-        View::render('voters/code', ['title' => 'New voting code', 'election' => $election, 'voter' => $voter, 'code' => $code]);
-    }
-
-    /**
-     * Emails a new code to the next batch of voters who have not been sent one.
-     * Codes go straight to the voter and are never shown to the organizer.
-     */
-    public function emailCodes(string $id): void
-    {
-        [$user, $election] = $this->openForCodes($id);
-        $mailer = $this->mailer($election);
-        $pdo = $this->pdo();
-
-        if ($this->input('resend') === '1') {
-            $pdo->prepare('UPDATE voters SET code_emailed = 0 WHERE election_id = ? AND has_voted = 0')
-                ->execute([$election['id']]);
-        }
-
-        $stmt = $pdo->prepare(
-            'SELECT id, name, email FROM voters
-             WHERE election_id = ? AND email IS NOT NULL AND has_voted = 0 AND code_emailed = 0
-             ORDER BY id LIMIT ' . self::EMAIL_BATCH
-        );
-        $stmt->execute([$election['id']]);
-        $voters = $stmt->fetchAll();
-
-        if (function_exists('set_time_limit')) { // some hosts disable it
-            set_time_limit(300);
-        }
-        $sent = 0;
-        $failed = 0;
-        foreach ($voters as $voter) {
+        $error = VoterList::rowError(...$fields);
+        if ($error === null) {
             try {
-                $sent += $this->sendCode($mailer, $user, $election, $voter) ? 1 : 0;
-            } catch (MailException $e) {
-                error_log("Code mail to voter {$voter['id']} failed: " . $e->getMessage());
-                $failed++;
-                if (!$mailer->reset()) {
-                    break; // the connection is gone, so the rest would fail too
+                $this->pdo()->prepare('INSERT INTO voters (election_id, identifier, name, email) VALUES (?, ?, ?, ?)')
+                    ->execute([$election['id'], ...VoterList::row(...$fields)]);
+            } catch (PDOException $e) {
+                if ($e->getCode() !== '23000') {
+                    throw $e;
                 }
+                $error = 'that identifier is already on the list.';
             }
         }
-        $mailer->close();
+        if ($error !== null) {
+            View::flash('Voter not added: ' . $error, true);
+            $this->back($election);
+        }
 
-        $this->audit($user, 'voters.codes_emailed', "election {$election['id']}: {$sent} sent, {$failed} failed");
-
-        $stmt = $pdo->prepare(
-            'SELECT COUNT(*) FROM voters WHERE election_id = ? AND email IS NOT NULL AND has_voted = 0 AND code_emailed = 0'
-        );
-        $stmt->execute([$election['id']]);
-        $left = (int) $stmt->fetchColumn();
-
-        View::flash(
-            "{$sent} code(s) emailed." . ($failed ? " {$failed} failed; see storage/logs/app.log." : '')
-            . ($left ? " {$left} still to send." : ''),
-            $failed > 0
-        );
+        $voterId = $this->pdo()->lastInsertId();
+        $this->audit($user, 'voter.added', "election {$election['id']}, voter {$voterId}");
+        View::flash('Voter added.');
         $this->back($election);
-    }
-
-    /** Emails one voter a new code, for a lost or undelivered message. */
-    public function emailCode(string $id, string $voterId): void
-    {
-        [$user, $election] = $this->openForCodes($id);
-        $voter = $this->voter($election, $voterId);
-        if ($voter['email'] === null) {
-            View::abort(409, 'No email', 'This voter has no email address.');
-        }
-        $mailer = $this->mailer($election);
-
-        $this->pdo()->prepare('UPDATE voters SET code_emailed = 0 WHERE id = ?')->execute([$voter['id']]);
-        try {
-            $sent = $this->sendCode($mailer, $user, $election, $voter);
-            $mailer->close();
-        } catch (MailException $e) {
-            error_log("Code mail to voter {$voter['id']} failed: " . $e->getMessage());
-            View::flash('The email could not be sent. The earlier code, if any, still works.', true);
-            $this->back($election);
-        }
-
-        if (!$sent) {
-            View::abort(409, 'Already voted', 'This voter has already voted.');
-        }
-        $this->audit($user, 'voter.code_emailed', "election {$election['id']}, voter {$voter['id']}");
-        View::flash('A new code was emailed. Any earlier code no longer works.');
-        $this->back($election);
-    }
-
-    /** A connected mailer, or back to the voter list with an explanation. */
-    private function mailer(array $election): Mailer
-    {
-        if (!Mailer::isConfigured($this->config['mail'])) {
-            View::flash('Email is not set up on this server.', true);
-            $this->back($election);
-        }
-
-        $mailer = new Mailer($this->config['mail']);
-        try {
-            $mailer->connect();
-        } catch (MailException $e) {
-            error_log('Mail connection failed: ' . $e->getMessage());
-            View::flash('Could not reach the mail server. No codes were changed.', true);
-            $this->back($election);
-        }
-
-        return $mailer;
     }
 
     /**
-     * Sends a new code and only then makes it the valid one, so a failed email leaves the old code working.
-     * Returns false if the voter was already handled or has voted.
+     * Form to correct a voter's details. Name and email can be fixed until the election closes,
+     * for example when a code was sent to a mistyped address; the identifier only in a draft.
      */
-    private function sendCode(Mailer $mailer, array $user, array $election, array $voter): bool
+    public function edit(string $id, string $voterId): void
     {
-        // Claiming the voter first stops a double click from emailing them twice.
-        $claim = $this->pdo()->prepare('UPDATE voters SET code_emailed = 1 WHERE id = ? AND code_emailed = 0 AND has_voted = 0');
-        $claim->execute([$voter['id']]);
-        if ($claim->rowCount() !== 1) {
-            return false;
+        [, $election] = $this->editableList($id);
+        $voter = $this->voter($election, $voterId);
+        $this->editForm($election, $voter, [
+            'identifier' => $voter['identifier'],
+            'name'       => (string) $voter['name'],
+            'email'      => (string) $voter['email'],
+        ]);
+    }
+
+    public function update(string $id, string $voterId): void
+    {
+        [$user, $election] = $this->editableList($id);
+        $voter = $this->voter($election, $voterId);
+        $old = array_combine(['identifier', 'name', 'email'], $this->voterFields());
+        if ($election['status'] !== 'draft') {
+            $old['identifier'] = $voter['identifier'];
         }
 
-        $code = VotingCode::generate();
-        $when = '';
-        foreach (['starts_at' => 'Voting opens', 'ends_at' => 'Voting ends'] as $column => $label) {
-            if ($election[$column] !== null) {
-                $time = new DateTimeImmutable($election[$column], Election::timezone($election));
-                $when .= "{$label}: " . $time->format('M j, Y g:i A (T)') . "\n";
-            }
-        }
-        $body = 'Hello' . ($voter['name'] !== null ? " {$voter['name']}" : '') . ",\n\n"
-            . "{$user['organization_name']} invites you to vote in \"{$election['title']}\".\n\n"
-            . "Your voting code: {$code}\n"
-            . 'Vote here: ' . rtrim($this->config['app_url'], '/') . "/vote\n"
-            . ($when !== '' ? "\n{$when}" : '')
-            . "\nThe code works once. Do not share or forward this message.\n";
+        $error = VoterList::rowError(...array_values($old));
+        if ($error !== null) {
+            $this->editForm($election, $voter, $old, ucfirst($error), 422);
 
+            return;
+        }
+
+        [$identifier, $name, $email] = VoterList::row(...array_values($old));
         try {
-            $mailer->send($voter['email'], "Your voting code: {$election['title']}", $body);
-        } catch (MailException $e) {
-            $this->pdo()->prepare('UPDATE voters SET code_emailed = 0 WHERE id = ?')->execute([$voter['id']]);
-            throw $e;
+            // A new address has not been sent the current code, so it can be emailed again.
+            $this->pdo()->prepare(
+                'UPDATE voters SET identifier = ?, name = ?, email = ?,
+                        code_emailed = IF(email <=> ?, code_emailed, 0)
+                 WHERE id = ?'
+            )->execute([$identifier, $name, $email, $email, $voter['id']]);
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '23000') {
+                throw $e;
+            }
+            $this->editForm($election, $voter, $old, 'Another voter already has that identifier.', 422);
+
+            return;
         }
 
-        $this->pdo()->prepare('UPDATE voters SET code_hash = ? WHERE id = ? AND has_voted = 0')
-            ->execute([VotingCode::hash($code), $voter['id']]);
-
-        return true;
+        $this->audit($user, 'voter.updated', "election {$election['id']}, voter {$voter['id']}");
+        View::flash('Voter saved.');
+        $this->back($election);
     }
 
     public function delete(string $id, string $voterId): void
@@ -328,6 +184,33 @@ final class VoterController extends Controller
         $this->back($election);
     }
 
+    /** @return array{0: string, 1: string, 2: string} trimmed identifier, name and email from the form */
+    private function voterFields(): array
+    {
+        return [trim($this->input('identifier')), trim($this->input('name')), strtolower(trim($this->input('email')))];
+    }
+
+    private function editableList(string $id): array
+    {
+        [$user, $election] = $this->election($id, 'elections.manage');
+        if ($election['status'] === 'closed') {
+            View::abort(409, 'Election closed', 'The voter list of a closed election cannot be changed.');
+        }
+
+        return [$user, $election];
+    }
+
+    private function editForm(array $election, array $voter, array $old, ?string $error = null, int $status = 200): void
+    {
+        View::render('voters/edit', [
+            'title'    => 'Edit voter',
+            'election' => $election,
+            'voter'    => $voter,
+            'old'      => $old,
+            'error'    => $error,
+        ], $status);
+    }
+
     private function page(array $election, array $errors = [], string $pasted = '', int $status = 200): void
     {
         $stmt = $this->pdo()->prepare(
@@ -341,14 +224,28 @@ final class VoterController extends Controller
         $stmt->execute([$election['id']]);
         $counts = $stmt->fetch();
 
-        $pages = max(1, (int) ceil($counts['total'] / self::PER_PAGE));
+        // Search matches the identifier, name or email anywhere; % and _ are taken literally.
+        $search = mb_substr(trim((string) filter_input(INPUT_GET, 'q')), 0, 190);
+        $where = 'election_id = ?';
+        $params = [$election['id']];
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '\\%_') . '%';
+            $where .= ' AND (identifier LIKE ? OR name LIKE ? OR email LIKE ?)';
+            array_push($params, $like, $like, $like);
+        }
+
+        $stmt = $this->pdo()->prepare("SELECT COUNT(*) FROM voters WHERE {$where}");
+        $stmt->execute($params);
+        $matches = (int) $stmt->fetchColumn();
+
+        $pages = max(1, (int) ceil($matches / self::PER_PAGE));
         $page = min($pages, max(1, (int) filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT)));
 
         $stmt = $this->pdo()->prepare(
-            'SELECT id, identifier, name, email, has_voted, code_emailed, code_hash IS NOT NULL AS has_code
-             FROM voters WHERE election_id = ? ORDER BY identifier LIMIT ? OFFSET ?'
+            "SELECT id, identifier, name, email, has_voted, code_emailed, code_hash IS NOT NULL AS has_code
+             FROM voters WHERE {$where} ORDER BY identifier LIMIT ? OFFSET ?"
         );
-        $stmt->execute([$election['id'], self::PER_PAGE, ($page - 1) * self::PER_PAGE]);
+        $stmt->execute([...$params, self::PER_PAGE, ($page - 1) * self::PER_PAGE]);
 
         View::render('voters/index', [
             'title'    => 'Voters',
@@ -357,33 +254,11 @@ final class VoterController extends Controller
             'counts'   => $counts,
             'page'     => $page,
             'pages'    => $pages,
+            'search'   => $search,
+            'matches'  => $matches,
             'errors'   => $errors,
             'pasted'   => $pasted,
             'canEmail' => Mailer::isConfigured($this->config['mail']),
         ], $status);
-    }
-
-    private function openForCodes(string $id): array
-    {
-        [$user, $election] = $this->election($id, 'elections.manage');
-
-        if ($election['status'] === 'closed') {
-            View::abort(409, 'Election closed', 'Codes cannot be issued after an election closes.');
-        }
-
-        return [$user, $election];
-    }
-
-    private function voter(array $election, string $voterId): array
-    {
-        $stmt = $this->pdo()->prepare('SELECT id, identifier, name, email FROM voters WHERE id = ? AND election_id = ?');
-        $stmt->execute([ctype_digit($voterId) ? $voterId : 0, $election['id']]);
-
-        return $stmt->fetch() ?: View::abort(404, 'Not found', 'That voter does not exist.');
-    }
-
-    private function back(array $election): never
-    {
-        View::redirect("elections/{$election['id']}/voters");
     }
 }

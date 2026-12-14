@@ -12,6 +12,8 @@ $config = [
     'super_admins' => [],
     // How many accounts one network address may create per hour.
     'signups_per_hour' => 5,
+    // How many wrong voting codes one network address may enter in 15 minutes.
+    'code_failures_per_15_minutes' => 50,
     // Outgoing mail. Put real values in config/local.php, never in this file.
     'mail'     => [
         'host'         => '',

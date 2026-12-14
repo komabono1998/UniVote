@@ -5,6 +5,13 @@ use App\Core\Csrf;
 use App\Core\Role;
 use App\Core\View;
 
+$asset = fn (string $path): string => View::e(View::url("assets/{$path}"));
+$link = function (string $path, string $label): string {
+    $current = trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
+    $active = $current === trim(View::url($path), '/') ? ' active" aria-current="page' : '';
+
+    return '<li class="nav-item"><a class="nav-link' . $active . '" href="' . View::e(View::url($path)) . '">' . View::e($label) . '</a></li>';
+};
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -12,41 +19,57 @@ use App\Core\View;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= View::e($title ?? '') ?> · <?= View::e(View::$appName) ?></title>
-    <link rel="stylesheet" href="<?= View::e(View::url('assets/app.css')) ?>">
+    <link rel="stylesheet" href="<?= $asset('vendor/bootstrap/bootstrap.min.css') ?>">
+    <link rel="stylesheet" href="<?= $asset('app.css') ?>">
 </head>
-<body>
-    <header>
-        <a class="brand" href="<?= View::e(View::url()) ?>"><?= View::e(View::$appName) ?></a>
-        <?php View::$superAdmin = View::$superAdmins !== [] && Auth::isSuperAdmin(View::$user, ['super_admins' => View::$superAdmins]); ?>
-        <nav>
-            <?php if (Auth::check()): ?>
-                <a href="<?= View::e(View::url('dashboard')) ?>">Dashboard</a>
-                <?php if (Role::allows('audit.view')): ?>
-                    <a href="<?= View::e(View::url('audit')) ?>">Audit log</a>
-                <?php endif; ?>
-                <?php if (Role::allows('organization.manage')): ?>
-                    <a href="<?= View::e(View::url('staff')) ?>">Staff</a>
-                    <a href="<?= View::e(View::url('settings')) ?>">Settings</a>
-                <?php endif; ?>
-                <?php if (View::$superAdmin): ?>
-                    <a href="<?= View::e(View::url('platform')) ?>">Platform</a>
-                <?php endif; ?>
-                <form method="post" action="<?= View::e(View::url('logout')) ?>">
-                    <?= Csrf::field() ?>
-                    <button class="link" type="submit">Log out</button>
-                </form>
-            <?php else: ?>
-                <a href="<?= View::e(View::url('login')) ?>">Log in</a>
-                <a href="<?= View::e(View::url('register')) ?>">Register</a>
-            <?php endif; ?>
-        </nav>
-    </header>
-    <main>
+<body class="bg-body-tertiary">
+    <nav class="navbar navbar-expand-md bg-body border-bottom">
+        <div class="container">
+            <a class="navbar-brand" href="<?= View::e(View::url()) ?>"><?= View::e(View::$appName) ?></a>
+            <?php View::$superAdmin = View::$superAdmins !== [] && Auth::isSuperAdmin(View::$user, ['super_admins' => View::$superAdmins]); ?>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#main-nav"
+                    aria-controls="main-nav" aria-expanded="false" aria-label="Menu">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="main-nav">
+                <ul class="navbar-nav ms-auto align-items-md-center">
+                    <?php if (Auth::check()): ?>
+                        <?= $link('dashboard', 'Dashboard') ?>
+                        <?php if (Role::allows('audit.view')): ?><?= $link('audit', 'Audit log') ?><?php endif; ?>
+                        <?php if (Role::allows('organization.manage')): ?>
+                            <?= $link('staff', 'Staff') ?>
+                            <?= $link('settings', 'Settings') ?>
+                        <?php endif; ?>
+                        <?php if (View::$superAdmin): ?><?= $link('platform', 'Platform') ?><?php endif; ?>
+                        <li class="nav-item">
+                            <form method="post" action="<?= View::e(View::url('logout')) ?>">
+                                <?= Csrf::field() ?>
+                                <button class="btn btn-outline-secondary btn-sm ms-md-3 my-2 my-md-0" type="submit">Log out</button>
+                            </form>
+                        </li>
+                    <?php else: ?>
+                        <?= $link('vote', 'Vote') ?>
+                        <?= $link('login', 'Log in') ?>
+                        <li class="nav-item">
+                            <a class="btn btn-primary btn-sm ms-md-2 my-2 my-md-0" href="<?= View::e(View::url('register')) ?>">Register</a>
+                        </li>
+                    <?php endif; ?>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container py-4 py-md-5">
         <?php if (isset($_SESSION['flash'])): ?>
-            <p class="flash<?= $_SESSION['flash']['error'] ? ' flash-error' : '' ?>" role="status"><?= View::e($_SESSION['flash']['message']) ?></p>
+            <div class="alert alert-<?= $_SESSION['flash']['error'] ? 'danger' : 'success' ?>" role="status"><?= View::e($_SESSION['flash']['message']) ?></div>
             <?php unset($_SESSION['flash']); ?>
         <?php endif; ?>
         <?= $content ?>
     </main>
+
+    <footer class="py-4 text-center text-body-secondary small">
+        <?= View::e(View::$appName) ?> · Secret ballots, kept apart from voter details
+    </footer>
+    <script src="<?= $asset('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
 </body>
 </html>

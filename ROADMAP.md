@@ -1,26 +1,26 @@
 # UniVote: specification compared with what is built
 
-Based on the "Key Functionalities and System Overview" specification (Bono Technologies), as of 9 December 2026.
+Based on the "Key Functionalities and System Overview" specification (Bono Technologies), as of 14 December 2026.
 
 | Spec area | Built | Missing |
 | --- | --- | --- |
 | 2.1 Organisations | Self-registration with approval, separate data, dashboard, staff accounts | Profile and branding, departments and branches, subscriptions |
 | 2.2 Roles | Super Administrator, Organisation Administrator, Election Manager, Returning Officer, Auditor | Polling Station Officer, Candidate; voters use codes instead of accounts |
-| 2.3 Voters | Per-election list, CSV import, unique identifier, duplicate detection, emailed codes | Organisation-wide register, Excel import, single-voter editing, groups and eligibility, phone verification, search and reports |
-| 2.4 Candidates | Name, description, assignment to a position | Nomination and approval, photos, manifestos, eligibility checks, withdrawal |
-| 2.5 Elections | Create, schedule, several positions, open and close | Pause, approval workflow, custom voting rules, eligibility rules, publication settings |
-| 2.6 Online voting | Code sign-in, mobile layout, review, duplicate prevention, confirmation page | Photos and manifestos on the ballot, list of a voter's elections, receipts |
+| 2.3 Voters | Per-election list, CSV import, unique identifier, duplicate detection, emailed codes, adding and editing single voters, search | Organisation-wide register, Excel import, groups and eligibility, phone verification, reports |
+| 2.4 Candidates | Name, description, assignment to a position, photos, manifestos | Nomination and approval, eligibility checks, withdrawal |
+| 2.5 Elections | Create, schedule, several positions, open, pause, resume and close | Approval workflow, custom voting rules, eligibility rules, publication settings |
+| 2.6 Online voting | Code sign-in, mobile layout, photos and manifestos on the ballot, review, duplicate prevention, confirmation page | List of a voter's elections, receipts |
 | 2.7 Polling stations | Nothing | All of it |
 | 2.8 Monitoring | Registered voters and number voted | Percentages while open, charts, online versus supervised, station statistics, alerts |
 | 2.9 Results | Automatic count, per position, abstentions, ties, CSV, hidden until closed | Certification, publication to voters, PDF and Excel export |
-| 2.10 Security | HTTPS, hashed credentials, one vote per code, identity kept apart from ballots, audit log, role restrictions | Tamper-evident log, automated backups, recount procedure |
+| 2.10 Security | HTTPS, hashed credentials, one vote per code, limit on wrong codes, identity kept apart from ballots, audit log, role restrictions | Tamper-evident log, automated backups, recount procedure |
 | 3 Additional | Email notifications | SMS, branding, multiple languages, payments, support tools, API, custom URLs |
-| 4 Technology | PHP, MariaDB, HTML and CSS, XAMPP | Bootstrap 5, JavaScript where needed, GitHub (no commit yet) |
+| 4 Technology | PHP, MariaDB, Bootstrap 5 (bundled), XAMPP, automated tests on GitHub Actions | |
 
 ## Proposed phases
 
-1. **Accounts and foundations:** ~~roles and permissions, staff accounts, Super Administrator with organisation approval, time zone per organisation~~ (done); Bootstrap 5 interface (to do). The Polling Station Officer role arrives with phase 3, and Candidate accounts with phase 2.
-2. **Election depth:** candidate profiles, voter register with groups and eligibility, Excel import, pause, certification and publication, PDF and Excel export.
+1. **Accounts and foundations:** ~~roles and permissions, staff accounts, Super Administrator with organisation approval, time zone per organisation, Bootstrap 5 interface~~ (done). The Polling Station Officer role arrives with phase 3, and Candidate accounts with phase 2.
+2. **Election depth:** ~~candidate photos and manifestos, pause and resume, single-voter editing and search~~ (done); voter register with groups and eligibility, Excel import, certification and publication, PDF and Excel export.
 3. **Supervised voting:** polling stations, officers, supervised sessions, incident reports.
 4. **Oversight:** monitoring dashboard, tamper-evident audit log, receipts, recount procedure, branding.
 5. **Commercial:** SMS, subscriptions and payments, languages, API, custom URLs, support.

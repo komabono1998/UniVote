@@ -37,18 +37,11 @@ final class VoterList
             }
 
             $number = $index + 1;
-            if ($identifier === '') {
-                $errors[] = "Line {$number}: the identifier is empty.";
-            } elseif (mb_strlen($identifier) > 190 || mb_strlen($name) > 150) {
-                $errors[] = "Line {$number}: the identifier or name is too long.";
-            } elseif ($email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
-                $errors[] = "Line {$number}: the email address is not valid.";
+            $error = self::rowError($identifier, $name, $email);
+            if ($error !== null) {
+                $errors[] = "Line {$number}: {$error}";
             } else {
-                // An identifier that is itself an email address needs no third column.
-                if ($email === '' && filter_var($identifier, FILTER_VALIDATE_EMAIL)) {
-                    $email = $identifier;
-                }
-                $rows[] = [$identifier, $name !== '' ? $name : null, $email !== '' ? $email : null];
+                $rows[] = self::row($identifier, $name, $email);
             }
         }
 
@@ -59,6 +52,32 @@ final class VoterList
         }
 
         return [$rows, $errors];
+    }
+
+    /** Why one voter's details cannot be used, or null when they can. Values must be trimmed. */
+    public static function rowError(string $identifier, string $name, string $email): ?string
+    {
+        return match (true) {
+            $identifier === ''                                 => 'the identifier is empty.',
+            mb_strlen($identifier) > 190 || mb_strlen($name) > 150 => 'the identifier or name is too long.',
+            $email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) => 'the email address is not valid.',
+            default                                            => null,
+        };
+    }
+
+    /**
+     * One valid voter as stored: empty values become null, and an identifier that is
+     * itself an email address doubles as the email.
+     *
+     * @return array{0: string, 1: ?string, 2: ?string}
+     */
+    public static function row(string $identifier, string $name, string $email): array
+    {
+        if ($email === '' && filter_var($identifier, FILTER_VALIDATE_EMAIL)) {
+            $email = $identifier;
+        }
+
+        return [$identifier, $name !== '' ? $name : null, $email !== '' ? $email : null];
     }
 
     /** Stops a spreadsheet from running an imported value as a formula. */
