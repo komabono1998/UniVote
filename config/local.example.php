@@ -7,6 +7,13 @@ return [
         'password' => '',
     ],
     'app_url' => 'http://localhost/UniVote',
+    // Optional: a login that database/migrate.php creates if it is missing. Local testing only.
+    // 'default_account' => [
+    //     'email'        => 'you@example.com',
+    //     'password'     => 'at least 10 characters',
+    //     'organization' => 'Your organisation',
+    //     'name'         => 'Your name',
+    // ],
     'mail'    => [
         'host'         => '',      // for example smtp.yourprovider.com
         'port'         => 587,
