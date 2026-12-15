@@ -8,7 +8,7 @@ $photo = fn (array $candidate): string => View::partial('elections/_photo', ['ca
 <div class="readable mx-auto">
     <p class="text-body-secondary small mb-1"><?= View::e($voter['organization_name']) ?></p>
     <h1 class="h3 break"><?= View::e($voter['title']) ?></h1>
-    <p><?= $voter['name'] !== null ? 'Voting as ' . View::e($voter['name']) . '. ' : '' ?>Choose one option for each position.</p>
+    <p><?= $voter['name'] !== null ? 'Voting as ' . View::e($voter['name']) . '. ' : '' ?>Answer each of the <?= count($positions) ?> question<?= count($positions) === 1 ? '' : 's' ?> below. You can abstain on any of them.</p>
 
     <?php if ($error !== null): ?>
         <div class="alert alert-danger" role="alert"><?= View::e($error) ?></div>
@@ -16,17 +16,31 @@ $photo = fn (array $candidate): string => View::partial('elections/_photo', ['ca
 
     <form method="post" action="<?= View::e(View::url('vote/review')) ?>">
         <?= Csrf::field() ?>
-        <?php foreach ($positions as $positionId => $position): ?>
-            <fieldset class="card shadow-sm mb-4">
-                <legend class="card-header bg-body h6 mb-0 py-3 break"><?= View::e($position['title']) ?></legend>
+        <?php foreach ($positions as $positionId => $position):
+            $multi = $position['seats'] > 1;
+            $motion = $position['kind'] === 'motion';
+            $picked = $choices[$positionId] ?? null; // null: not answered, []: abstain
+            $type = $multi ? 'checkbox' : 'radio';
+            $name = 'choice[' . (int) $positionId . ']' . ($multi ? '[]' : ''); ?>
+            <fieldset class="card shadow-sm mb-4<?= $motion ? ' ballot-motion' : '' ?>">
+                <legend class="card-header bg-body mb-0 py-3 fs-6">
+                    <?php if ($motion): ?><span class="badge text-bg-warning mb-1">Motion</span><?php endif; ?>
+                    <span class="d-block h6 mb-0 break"><?= View::e($position['title']) ?></span>
+                    <?php if ($position['description'] !== null): ?>
+                        <span class="d-block small text-body-secondary fw-normal mt-1 multiline"><?= View::e($position['description']) ?></span>
+                    <?php endif; ?>
+                    <?php if ($multi): ?>
+                        <span class="d-block small fw-semibold text-primary mt-1">Choose up to <?= (int) $position['seats'] ?></span>
+                    <?php endif; ?>
+                </legend>
                 <div class="list-group list-group-flush">
                     <?php foreach ($position['candidates'] as $candidateId => $candidate): ?>
                         <?php $id = "choice-{$positionId}-{$candidateId}"; ?>
                         <div class="list-group-item ballot-option py-3">
                             <label class="d-flex align-items-center gap-3 w-100" for="<?= $id ?>">
-                                <input class="form-check-input" type="radio" id="<?= $id ?>" name="choice[<?= (int) $positionId ?>]" value="<?= (int) $candidateId ?>" required
-                                       <?= ($choices[$positionId] ?? null) === $candidateId ? 'checked' : '' ?>>
-                                <?= $photo($candidate) ?>
+                                <input class="form-check-input" type="<?= $type ?>" id="<?= $id ?>" name="<?= $name ?>" value="<?= (int) $candidateId ?>"<?= $multi ? '' : ' required' ?>
+                                       <?= $picked !== null && in_array($candidateId, $picked, true) ? 'checked' : '' ?>>
+                                <?php if (!$motion): ?><?= $photo($candidate) ?><?php endif; ?>
                                 <span class="min-w-0">
                                     <strong class="d-block break"><?= View::e($candidate['name']) ?></strong>
                                     <?php if ($candidate['description'] !== null): ?>
@@ -44,8 +58,8 @@ $photo = fn (array $candidate): string => View::partial('elections/_photo', ['ca
                     <?php endforeach; ?>
                     <div class="list-group-item ballot-option py-3">
                         <label class="d-flex align-items-center gap-3 w-100" for="choice-<?= (int) $positionId ?>-0">
-                            <input class="form-check-input" type="radio" id="choice-<?= (int) $positionId ?>-0" name="choice[<?= (int) $positionId ?>]" value="0"
-                                   <?= ($choices[$positionId] ?? null) === 0 ? 'checked' : '' ?>>
+                            <input class="form-check-input" type="<?= $type ?>" id="choice-<?= (int) $positionId ?>-0" name="<?= $name ?>" value="0"
+                                   <?= $picked === [] ? 'checked' : '' ?>>
                             <span class="text-body-secondary">Abstain</span>
                         </label>
                     </div>

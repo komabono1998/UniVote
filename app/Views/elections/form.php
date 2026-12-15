@@ -1,16 +1,37 @@
 <?php
 
 use App\Core\Csrf;
+use App\Core\ElectionTypes;
 use App\Core\View;
 
 $action = $election ? "elections/{$election['id']}" : 'elections';
-$back = $election ? "elections/{$election['id']}" : 'dashboard';
+$back = $election ? "elections/{$election['id']}" : 'elections/new';
+$type = $old['type'] ?? 'general';
+$typeInfo = ElectionTypes::get($type);
 ?>
 <div class="readable">
     <h1 class="h3 mb-3"><?= View::e($title) ?></h1>
 
     <form class="card card-body shadow-sm mb-3" method="post" action="<?= View::e(View::url($action)) ?>">
         <?= Csrf::field() ?>
+
+        <?php if ($election === null): ?>
+            <input type="hidden" name="type" value="<?= View::e($type) ?>">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-3 border-bottom">
+                <span><span class="text-body-secondary">Type:</span> <strong><?= View::e($typeInfo['label']) ?></strong></span>
+                <a class="small" href="<?= View::e(View::url('elections/new')) ?>">Change type</a>
+            </div>
+        <?php else: ?>
+            <div class="mb-3">
+                <label class="form-label" for="type">Type</label>
+                <select class="form-select" id="type" name="type">
+                    <?php foreach (ElectionTypes::all() as $key => $info): ?>
+                        <option value="<?= View::e($key) ?>"<?= $key === $type ? ' selected' : '' ?>><?= View::e($info['label']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text">Changes the suggested group names. Positions you have added stay as they are.</div>
+            </div>
+        <?php endif; ?>
 
         <div class="mb-3">
             <label class="form-label" for="title">Title</label>
@@ -37,11 +58,41 @@ $back = $election ? "elections/{$election['id']}" : 'dashboard';
             </div>
         </div>
 
+        <h2 class="h6 fw-bold mt-2 mb-3">Voting rules</h2>
+
+        <div class="form-check mb-3">
+            <input class="form-check-input" id="weighted" name="weighted" type="checkbox" value="1"<?= ($old['weighted'] ?? '0') === '1' ? ' checked' : '' ?>>
+            <label class="form-check-label" for="weighted">Weighted votes: each voter's ballot counts by their shares or units</label>
+            <div class="form-text">Give each voter a weight when you add them. Leave this off for one person, one vote.</div>
+        </div>
+
+        <div class="mb-3 quorum-field">
+            <label class="form-label" for="quorum">Quorum <span class="text-body-secondary">(optional)</span></label>
+            <div class="input-group">
+                <input class="form-control<?= View::invalid($errors, 'quorum') ?>" id="quorum" name="quorum" type="number" min="1" max="100" inputmode="numeric" value="<?= View::e($old['quorum'] ?? '') ?>">
+                <span class="input-group-text">% of voters must vote</span>
+                <?= View::feedback($errors, 'quorum') ?>
+            </div>
+            <div class="form-text">Results will say whether it was reached. Usual for AGMs.</div>
+        </div>
+
         <div class="form-check mb-4">
             <input class="form-check-input" id="live_results" name="live_results" type="checkbox" value="1"<?= ($old['live_results'] ?? '1') === '1' ? ' checked' : '' ?>>
             <label class="form-check-label" for="live_results">Show live results to staff while voting is open</label>
             <div class="form-text">The count moves on in steps of several ballots, so no one can see how the last person voted. Final results always appear after closing.</div>
         </div>
+
+        <?php if ($election === null && $typeInfo['positions'] !== []): ?>
+            <div class="form-check mb-4 p-3 ps-5 rounded bg-body-tertiary">
+                <input class="form-check-input" id="add_suggested" name="add_suggested" type="checkbox" value="1"<?= ($old['add_suggested'] ?? '1') === '1' ? ' checked' : '' ?>>
+                <label class="form-check-label fw-semibold" for="add_suggested">Add the suggested positions</label>
+                <ul class="small text-body-secondary mb-0 mt-1 ps-3">
+                    <?php foreach ($typeInfo['positions'] as [$name, $kind, $seats]): ?>
+                        <li><?= View::e($name) ?><?= $kind === 'motion' ? ' (motion: Yes or No)' : ($seats > 1 ? " ({$seats} seats)" : '') ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
 
         <div class="d-flex gap-2">
             <button class="btn btn-primary" type="submit"><?= $election ? 'Save changes' : 'Create election' ?></button>

@@ -94,7 +94,7 @@ final class VoteController extends Controller
     public function ballot(): void
     {
         $voter = $this->voter();
-        $positions = Election::ballot($this->pdo(), (int) $voter['election_id']);
+        $positions = $this->positions($voter);
 
         $this->ballotForm($voter, $positions, $this->choices($positions));
     }
@@ -102,11 +102,11 @@ final class VoteController extends Controller
     public function review(): void
     {
         $voter = $this->voter();
-        $positions = Election::ballot($this->pdo(), (int) $voter['election_id']);
+        $positions = $this->positions($voter);
         $choices = $this->choices($positions);
 
         if (count($choices) !== count($positions)) {
-            $this->ballotForm($voter, $positions, $choices, 'Make a choice for every position, or choose to abstain.', 422);
+            $this->ballotForm($voter, $positions, $choices, $this->missing($positions, $choices), 422);
 
             return;
         }
@@ -123,11 +123,11 @@ final class VoteController extends Controller
     {
         $voter = $this->voter();
         $pdo = $this->pdo();
-        $positions = Election::ballot($pdo, (int) $voter['election_id']);
+        $positions = $this->positions($voter);
         $choices = $this->choices($positions);
 
         if (count($choices) !== count($positions)) {
-            $this->ballotForm($voter, $positions, $choices, 'Make a choice for every position, or choose to abstain.', 422);
+            $this->ballotForm($voter, $positions, $choices, $this->missing($positions, $choices), 422);
 
             return;
         }
@@ -153,14 +153,19 @@ final class VoteController extends Controller
                 $this->turnAway('This code has already been used or replaced.');
             }
 
+            // The ballot carries its weight but nothing that says whose it is.
             $ballotId = random_bytes(16);
-            $pdo->prepare('INSERT INTO ballots (id, election_id) VALUES (?, ?)')
-                ->execute([$ballotId, $voter['election_id']]);
+            $pdo->prepare('INSERT INTO ballots (id, election_id, weight) VALUES (?, ?, ?)')
+                ->execute([$ballotId, $voter['election_id'], $voter['weighted'] ? max(1, (int) $voter['weight']) : 1]);
             $insert = $pdo->prepare(
                 'INSERT INTO ballot_choices (ballot_id, election_id, position_id, candidate_id) VALUES (?, ?, ?, ?)'
             );
-            foreach ($choices as $positionId => $candidateId) {
-                if ($candidateId !== 0) { // 0 is an abstention: nothing is stored for that position
+            $abstain = $pdo->prepare('INSERT INTO ballot_abstentions (ballot_id, election_id, position_id) VALUES (?, ?, ?)');
+            foreach ($choices as $positionId => $candidateIds) {
+                if ($candidateIds === []) {
+                    $abstain->execute([$ballotId, $voter['election_id'], $positionId]);
+                }
+                foreach ($candidateIds as $candidateId) {
                     $insert->execute([$ballotId, $voter['election_id'], $positionId, $candidateId]);
                 }
             }
@@ -200,7 +205,7 @@ final class VoteController extends Controller
         }
 
         $stmt = $this->pdo()->prepare(
-            'SELECT v.id, v.name, v.has_voted, v.election_id, e.title, e.status, e.starts_at, e.ends_at,
+            'SELECT v.id, v.name, v.has_voted, v.election_id, v.group_id, v.weight, e.weighted, e.title, e.status, e.starts_at, e.ends_at,
                     o.name AS organization_name, o.timezone, o.status AS organization_status
              FROM voters v
              JOIN elections e ON e.id = v.election_id
@@ -223,10 +228,18 @@ final class VoteController extends Controller
         return $voter;
     }
 
+    /** The positions on this voter's ballot. */
+    private function positions(array $voter): array
+    {
+        return Election::ballotFor($this->pdo(), (int) $voter['election_id'], $voter['group_id'] === null ? null : (int) $voter['group_id']);
+    }
+
     /**
-     * The submitted choices that are valid for this ballot, as position id => candidate id (0 = abstain).
+     * The submitted choices that are valid for this ballot, as position id => the chosen candidate ids.
+     * An empty list is an abstention. A position with several seats takes from 1 up to that many candidates;
+     * "0" means abstain and cannot be combined with a candidate.
      *
-     * @return array<int, int>
+     * @return array<int, list<int>>
      */
     private function choices(array $positions): array
     {
@@ -235,12 +248,33 @@ final class VoteController extends Controller
 
         foreach ($positions as $positionId => $position) {
             $value = $submitted[$positionId] ?? null;
-            if (is_string($value) && ctype_digit($value) && ($value === '0' || isset($position['candidates'][(int) $value]))) {
-                $choices[$positionId] = (int) $value;
+            $values = is_string($value) ? [$value] : (is_array($value) ? array_filter($value, 'is_string') : []);
+            $values = array_values(array_unique($values));
+            if ($values === ['0']) {
+                $choices[$positionId] = [];
+                continue;
+            }
+            $valid = $values !== [] && count($values) <= $position['seats'];
+            foreach ($values as $candidate) {
+                $valid = $valid && ctype_digit($candidate) && isset($position['candidates'][(int) $candidate]);
+            }
+            if ($valid) {
+                $choices[$positionId] = array_map('intval', $values);
             }
         }
 
         return $choices;
+    }
+
+    /** Says which positions still need an answer. */
+    private function missing(array $positions, array $choices): string
+    {
+        $titles = [];
+        foreach (array_diff_key($positions, $choices) as $position) {
+            $titles[] = $position['seats'] > 1 ? "{$position['title']} (choose 1 to {$position['seats']}, or abstain)" : $position['title'];
+        }
+
+        return 'Make a choice for every position, or choose to abstain. Still to answer: ' . implode('; ', $titles) . '.';
     }
 
     private function turnAway(string $message): never

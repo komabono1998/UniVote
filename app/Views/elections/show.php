@@ -27,7 +27,10 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
     <p class="multiline readable"><?= View::e($election['description']) ?></p>
 <?php endif; ?>
 <p class="text-body-secondary small">
-    Starts: <?= View::e($when($election['starts_at'])) ?> · Ends: <?= View::e($when($election['ends_at'])) ?>
+    <?= View::e(\App\Core\ElectionTypes::get($election['type'])['label']) ?>
+    <?php if ($election['weighted']): ?>· Weighted votes<?php endif; ?>
+    <?php if ($election['quorum_percent'] !== null): ?>· Quorum <?= (int) $election['quorum_percent'] ?>%<?php endif; ?>
+    · Starts: <?= View::e($when($election['starts_at'])) ?> · Ends: <?= View::e($when($election['ends_at'])) ?>
     (<?= View::e(Election::timezone($election)->getName()) ?> time)
 </p>
 
@@ -65,6 +68,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
 
 <div class="d-flex flex-wrap gap-2 mb-4">
     <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-primary btn-sm" href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
+    <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/groups') ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a><?php endif; ?>
     <?php if ($draft): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/edit') ?>">Edit details</a><?php endif; ?>
     <?php if ($election['status'] === 'closed' && Role::allows('results.view')): ?><a class="btn btn-primary btn-sm" href="<?= $url('/results') ?>">View results</a><?php endif; ?>
     <?php if (in_array($election['status'], ['open', 'paused'], true) && $election['live_results'] && Role::allows('results.view')): ?>
@@ -146,16 +150,34 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
             <?php $path = "/positions/{$position['id']}"; ?>
             <section class="card shadow-sm mb-3" id="position-<?= (int) $position['id'] ?>">
                 <div class="card-header bg-body d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <h3 class="h6 mb-0 break"><?= View::e($position['title']) ?></h3>
+                    <div class="min-w-0">
+                        <h3 class="h6 mb-1 break"><?= View::e($position['title']) ?></h3>
+                        <div class="d-flex flex-wrap gap-1">
+                            <?php if ($position['kind'] === 'motion'): ?>
+                                <span class="badge text-bg-warning">Motion</span>
+                                <span class="badge text-bg-light border fw-normal"><?= $position['pass_rule'] === 'two_thirds' ? 'Needs two thirds Yes' : 'Needs more Yes than No' ?></span>
+                            <?php elseif ($position['seats'] > 1): ?>
+                                <span class="badge text-bg-info"><?= (int) $position['seats'] ?> seats</span>
+                            <?php endif; ?>
+                            <span class="badge text-bg-light border fw-normal break">
+                                <?= $position['group_id'] !== null && isset($groups[$position['group_id']])
+                                    ? 'Only ' . View::e($groups[$position['group_id']]['path']) : 'Every voter' ?>
+                            </span>
+                        </div>
+                        <?php if ($position['description'] !== null): ?>
+                            <p class="small text-body-secondary mb-0 mt-1 multiline"><?= View::e($position['description']) ?></p>
+                        <?php endif; ?>
+                    </div>
                     <?php if ($draft): ?>
                         <div class="row-actions small">
                             <details class="confirm">
-                                <summary>Rename</summary>
+                                <summary>Settings</summary>
                                 <form method="post" action="<?= $url($path) ?>">
                                     <?= Csrf::field() ?>
-                                    <label class="form-label small" for="position-title-<?= (int) $position['id'] ?>">Title</label>
+                                    <label class="form-label small mb-1" for="position-title-<?= (int) $position['id'] ?>">Title</label>
                                     <input class="form-control form-control-sm mb-2" id="position-title-<?= (int) $position['id'] ?>" name="title" maxlength="200" required value="<?= View::e($position['title']) ?>">
-                                    <button class="btn btn-primary btn-sm" type="submit">Save</button>
+                                    <?= View::partial('elections/_position_fields', ['position' => $position, 'groups' => $groups, 'labels' => $labels, 'prefix' => "pos{$position['id']}-"]) ?>
+                                    <button class="btn btn-primary btn-sm mt-1" type="submit">Save</button>
                                 </form>
                             </details>
                             <details class="confirm text-danger">
@@ -187,7 +209,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
                                         </details>
                                     <?php endif; ?>
 
-                                    <?php if ($draft): ?>
+                                    <?php if ($draft && $position['kind'] !== 'motion'): ?>
                                         <div class="row-actions small mt-2">
                                             <details class="confirm">
                                                 <summary>Edit</summary>
@@ -215,7 +237,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
                     <?php endif; ?>
                 </ul>
 
-                <?php if ($draft): ?>
+                <?php if ($draft && $position['kind'] !== 'motion'): ?>
                     <div class="card-body border-top">
                         <details class="confirm">
                             <summary>+ Add a candidate</summary>
@@ -233,11 +255,21 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
         <?php if ($draft): ?>
             <form class="card card-body shadow-sm mb-4" method="post" action="<?= $url('/positions') ?>">
                 <?= Csrf::field() ?>
-                <label class="form-label" for="new-position">New position</label>
+                <label class="form-label" for="new-position">New position or motion</label>
                 <div class="input-group">
-                    <input class="form-control" id="new-position" name="title" maxlength="200" required placeholder="For example: President">
-                    <button class="btn btn-primary" type="submit">Add position</button>
+                    <input class="form-control" id="new-position" name="title" maxlength="200" required placeholder="For example: President, or Approve the budget">
+                    <button class="btn btn-primary" type="submit">Add</button>
                 </div>
+                <details class="mt-2">
+                    <summary class="small">More options: motion, several seats, one group only</summary>
+                    <div class="mt-2">
+                        <?= View::partial('elections/_position_fields', ['position' => null, 'groups' => $groups, 'labels' => $labels, 'prefix' => 'new-']) ?>
+                    </div>
+                </details>
+                <p class="small text-body-secondary mt-2 mb-0">
+                    Need one position per <?= View::e(strtolower($labels[1] ?? $labels[0])) ?>, such as a representative for each?
+                    <a href="<?= $url('/groups') ?>">Set up voter groups</a>.
+                </p>
             </form>
 
             <details class="confirm text-danger">

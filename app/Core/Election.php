@@ -45,10 +45,14 @@ final class Election
     /** Positions in ballot order, each with its 'candidates'. */
     public static function ballot(PDO $pdo, int $electionId): array
     {
-        $stmt = $pdo->prepare('SELECT id, title FROM positions WHERE election_id = ? ORDER BY sort_order, id');
+        $stmt = $pdo->prepare(
+            'SELECT id, title, kind, description, seats, group_id, pass_rule FROM positions WHERE election_id = ? ORDER BY sort_order, id'
+        );
         $stmt->execute([$electionId]);
         $positions = [];
         foreach ($stmt->fetchAll() as $position) {
+            $position['seats'] = (int) $position['seats'];
+            $position['group_id'] = $position['group_id'] === null ? null : (int) $position['group_id'];
             $positions[$position['id']] = $position + ['candidates' => []];
         }
 
@@ -177,6 +181,24 @@ final class Election
             $state === 'ended'                                  => 'End time passed; close it to see results',
             default                                             => null,
         };
+    }
+
+    /** The positions on one voter's ballot: those for everyone, and those for the voter's group or a group above it. */
+    public static function ballotFor(PDO $pdo, int $electionId, ?int $groupId): array
+    {
+        $groups = VoterGroups::all($pdo, $electionId);
+
+        return array_filter(
+            self::ballot($pdo, $electionId),
+            fn (array $position): bool => VoterGroups::covers($groups, $position['group_id'], $groupId)
+        );
+    }
+
+    /** Gives a new motion its two answers. Abstaining is always possible as well. */
+    public static function addMotionChoices(PDO $pdo, int $positionId): void
+    {
+        $pdo->prepare("INSERT INTO candidates (position_id, name, sort_order) VALUES (?, 'Yes', 1), (?, 'No', 2)")
+            ->execute([$positionId, $positionId]);
     }
 
     /** Reasons a draft cannot be opened yet; empty when it is ready. */

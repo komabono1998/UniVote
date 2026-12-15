@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Core;
 
-/** Reads a pasted or uploaded voter list: one "identifier, name, email" per line; name and email optional. */
+/**
+ * Reads a pasted or uploaded voter list: one "identifier, name, email, group, weight" per line.
+ * Only the identifier is required. The group is a path such as "College of Science / Physics";
+ * the weight (shares or units) only matters in a weighted election.
+ */
 final class VoterList
 {
     public const MAX_ROWS = 5000;
 
-    /** @return array{0: array<int, array{0: string, 1: ?string, 2: ?string}>, 1: string[]} rows and errors */
+    /** @return array{0: array<int, array{0: string, 1: ?string, 2: ?string, 3: list<string>, 4: ?int}>, 1: string[]} rows and errors */
     public static function parse(string $text): array
     {
         // Excel on Windows often saves CSV in the Windows code page, with or without a BOM.
@@ -31,17 +35,24 @@ final class VoterList
             $identifier = trim((string) ($cells[0] ?? ''));
             $name = trim((string) ($cells[1] ?? ''));
             $email = trim((string) ($cells[2] ?? ''));
+            $group = trim((string) ($cells[3] ?? ''));
+            $weight = trim((string) ($cells[4] ?? ''));
 
             if ($index === 0 && strtolower($identifier) === 'identifier') {
                 continue; // header row
             }
 
             $number = $index + 1;
-            $error = self::rowError($identifier, $name, $email);
+            $error = self::rowError($identifier, $name, $email) ?? self::weightError($weight);
+            try {
+                $path = VoterGroups::parsePath($group);
+            } catch (\InvalidArgumentException $e) {
+                $error ??= $e->getMessage();
+            }
             if ($error !== null) {
                 $errors[] = "Line {$number}: {$error}";
             } else {
-                $rows[] = self::row($identifier, $name, $email);
+                $rows[] = [...self::row($identifier, $name, $email), $path, $weight === '' ? null : (int) $weight];
             }
         }
 
@@ -63,6 +74,13 @@ final class VoterList
             $email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) => 'the email address is not valid.',
             default                                            => null,
         };
+    }
+
+    /** Why a weight cannot be used, or null when it can (empty means "leave as it is"). */
+    public static function weightError(string $weight): ?string
+    {
+        return $weight === '' || (ctype_digit($weight) && (int) $weight >= 1 && (int) $weight <= 1000000000)
+            ? null : 'the weight must be a whole number from 1 upwards.';
     }
 
     /**

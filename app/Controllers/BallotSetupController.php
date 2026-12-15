@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Core\CandidatePhoto;
 use App\Core\Election;
 use App\Core\View;
+use App\Core\VoterGroups;
 use InvalidArgumentException;
 
 /** Positions and candidates of a draft election, with each candidate's statement and photo. */
@@ -16,12 +17,21 @@ final class BallotSetupController extends Controller
     {
         [$user, $election] = $this->draftElection($id);
         $title = $this->requiredText('title', 200, $election, 'Enter a position title (up to 200 characters).');
+        $kind = $this->input('kind') === 'motion' ? 'motion' : 'candidates';
+        [$description, $seats, $group, $passRule] = $this->positionSettings($election, $kind);
 
-        $this->pdo()->prepare(
-            'INSERT INTO positions (election_id, title, sort_order)
-             SELECT ?, ?, COALESCE(MAX(sort_order), 0) + 1 FROM positions WHERE election_id = ?'
-        )->execute([$election['id'], $title, $election['id']]);
-        $positionId = $this->pdo()->lastInsertId();
+        $positionId = $this->transaction(function () use ($election, $title, $kind, $description, $seats, $group, $passRule): int {
+            $this->pdo()->prepare(
+                'INSERT INTO positions (election_id, title, kind, description, seats, group_id, pass_rule, sort_order)
+                 SELECT ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(sort_order), 0) + 1 FROM positions WHERE election_id = ?'
+            )->execute([$election['id'], $title, $kind, $description, $seats, $group, $passRule, $election['id']]);
+            $positionId = (int) $this->pdo()->lastInsertId();
+            if ($kind === 'motion') {
+                Election::addMotionChoices($this->pdo(), $positionId);
+            }
+
+            return $positionId;
+        });
 
         $this->audit($user, 'position.created', "election {$election['id']}, position {$positionId}");
         $this->back($election, 'Position added.', $positionId);
@@ -32,8 +42,10 @@ final class BallotSetupController extends Controller
         [$user, $election] = $this->draftElection($id);
         $position = $this->position($election, $positionId);
         $title = $this->requiredText('title', 200, $election, 'Enter a position title (up to 200 characters).');
+        [$description, $seats, $group, $passRule] = $this->positionSettings($election, $position['kind']);
 
-        $this->pdo()->prepare('UPDATE positions SET title = ? WHERE id = ?')->execute([$title, $position['id']]);
+        $this->pdo()->prepare('UPDATE positions SET title = ?, description = ?, seats = ?, group_id = ?, pass_rule = ? WHERE id = ?')
+            ->execute([$title, $description, $seats, $group, $passRule, $position['id']]);
 
         $this->audit($user, 'position.updated', "election {$election['id']}, position {$position['id']}");
         $this->back($election, 'Position saved.', $position['id']);
@@ -55,7 +67,7 @@ final class BallotSetupController extends Controller
     public function addCandidate(string $id, string $positionId): void
     {
         [$user, $election] = $this->draftElection($id);
-        $position = $this->position($election, $positionId);
+        $position = $this->candidatesPosition($election, $positionId);
         [$name, $description, $manifesto] = $this->candidateFields($election, $position);
         $photo = $this->uploadedPhoto($election, $position);
 
@@ -72,7 +84,7 @@ final class BallotSetupController extends Controller
     public function updateCandidate(string $id, string $positionId, string $candidateId): void
     {
         [$user, $election] = $this->draftElection($id);
-        $position = $this->position($election, $positionId);
+        $position = $this->candidatesPosition($election, $positionId);
         $candidate = $this->candidate($position, $candidateId);
         [$name, $description, $manifesto] = $this->candidateFields($election, $position);
         $photo = $this->uploadedPhoto($election, $position)
@@ -91,7 +103,7 @@ final class BallotSetupController extends Controller
     public function deleteCandidate(string $id, string $positionId, string $candidateId): void
     {
         [$user, $election] = $this->draftElection($id);
-        $position = $this->position($election, $positionId);
+        $position = $this->candidatesPosition($election, $positionId);
         $candidate = $this->candidate($position, $candidateId);
 
         $this->pdo()->prepare('DELETE FROM candidates WHERE id = ?')->execute([$candidate['id']]);
@@ -107,6 +119,49 @@ final class BallotSetupController extends Controller
         $stmt->execute([ctype_digit($positionId) ? $positionId : 0, $election['id']]);
 
         return $stmt->fetch() ?: View::abort(404, 'Not found', 'That position does not exist.');
+    }
+
+    /** A position that has candidates; a motion's Yes and No cannot be changed. */
+    private function candidatesPosition(array $election, string $positionId): array
+    {
+        $position = $this->position($election, $positionId);
+        if ($position['kind'] === 'motion') {
+            $this->back($election, 'A motion always has the answers Yes and No.', $position['id'], true);
+        }
+
+        return $position;
+    }
+
+    /**
+     * Description, seats, group and pass rule from the position form.
+     *
+     * @return array{0: ?string, 1: int, 2: ?int, 3: string}
+     */
+    private function positionSettings(array $election, string $kind): array
+    {
+        $description = trim(str_replace("\r\n", "\n", $this->input('description')));
+        if (mb_strlen($description) > 2000) {
+            $this->back($election, 'Keep the description under 2000 characters.', null, true);
+        }
+        $seats = $this->input('seats');
+        if ($kind === 'motion' || $seats === '') {
+            $seats = '1';
+        }
+        if (!ctype_digit($seats) || (int) $seats < 1 || (int) $seats > 20) {
+            $this->back($election, 'Seats must be a number from 1 to 20.', null, true);
+        }
+
+        $group = null;
+        if ($this->input('group_id') !== '') {
+            $groups = VoterGroups::all($this->pdo(), (int) $election['id']);
+            $group = (int) $this->input('group_id');
+            if (!isset($groups[$group])) {
+                $this->back($election, 'That group does not exist.', null, true);
+            }
+        }
+
+        return [$description !== '' ? $description : null, (int) $seats, $group,
+            $this->input('pass_rule') === 'two_thirds' ? 'two_thirds' : 'majority'];
     }
 
     private function candidate(array $position, string $candidateId): array

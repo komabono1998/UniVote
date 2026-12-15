@@ -73,13 +73,17 @@ final class ResultsController extends Controller
         fwrite($out, "\xEF\xBB\xBF");
         $row = fn (array $cells) => fputcsv($out, $cells, ',', '"', '');
 
-        $row(['position', 'choice', 'votes']);
+        $row(['position', 'choice', 'votes', 'result']);
+        $labels = ['elected' => 'elected', 'tied' => 'tied', 'passed' => 'passed', 'rejected' => 'not passed'];
         foreach ($results['positions'] as $position) {
             $title = VoterList::safeCell($position['title']);
             foreach ($position['candidates'] as $candidate) {
-                $row([$title, VoterList::safeCell($candidate['name']), $candidate['votes']]);
+                $outcome = $position['kind'] === 'motion'
+                    ? (strtolower($candidate['name']) === 'yes' ? ($labels[$position['outcome']] ?? '') : '')
+                    : ($labels[$candidate['outcome'] ?? ''] ?? '');
+                $row([$title, VoterList::safeCell($candidate['name']), $candidate['votes'], $outcome]);
             }
-            $row([$title, 'Abstain', $position['abstained']]);
+            $row([$title, 'Abstain', $position['abstained'], '']);
         }
     }
 }

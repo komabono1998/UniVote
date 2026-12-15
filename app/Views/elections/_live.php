@@ -49,6 +49,8 @@ $stateText = [
     These numbers are not final until the election is closed.
 </div>
 
+<?= View::partial('elections/_quorum', ['quorum' => $quorum, 'live' => true]) ?>
+
 <?php if ($results === null): ?>
     <div class="card border-0 shadow-sm">
         <div class="card-body text-center py-5">
@@ -59,3 +61,7 @@ $stateText = [
 <?php else: ?>
     <?= View::partial('elections/_tally', ['results' => $results, 'live' => true]) ?>
 <?php endif; ?>
+
+<div class="mt-4">
+    <?= View::partial('elections/_turnout_groups', ['groups' => $groups, 'labels' => $labels, 'turnout' => $turnout]) ?>
+</div>

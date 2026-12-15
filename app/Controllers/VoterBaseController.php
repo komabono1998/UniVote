@@ -11,7 +11,7 @@ abstract class VoterBaseController extends Controller
 {
     protected function voter(array $election, string $voterId): array
     {
-        $stmt = $this->pdo()->prepare('SELECT id, identifier, name, email FROM voters WHERE id = ? AND election_id = ?');
+        $stmt = $this->pdo()->prepare('SELECT id, identifier, name, email, group_id, weight FROM voters WHERE id = ? AND election_id = ?');
         $stmt->execute([ctype_digit($voterId) ? $voterId : 0, $election['id']]);
 
         return $stmt->fetch() ?: View::abort(404, 'Not found', 'That voter does not exist.');

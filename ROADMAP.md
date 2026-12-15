@@ -33,3 +33,5 @@ Based on the "Key Functionalities and System Overview" specification (Bono Techn
 - **Voter accounts (2.2, 2.6):** voters currently use one-time codes without accounts. Listing "my elections" needs accounts or another way to identify returning voters.
 - **Invalid ballots (2.9):** the electronic ballot cannot be submitted invalid, so there are only valid ballots and abstentions.
 - **Outside services:** SMS and payments need providers chosen by Bono Technologies.
+
+Done since: election types with templates, voter groups (three levels) with group-only positions, multiple seats, motions (simple majority or two thirds), weighted votes, quorum, and turnout per group.

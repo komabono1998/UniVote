@@ -21,9 +21,14 @@ $percent = fn (int $part, int $whole): string => $whole === 0 ? '0%' : round($pa
 <div class="card card-body shadow-sm mb-4">
     <div class="stat"><?= $results['voted'] ?> of <?= $results['voters'] ?></div>
     <p class="text-body-secondary mb-0">
-        voters voted (<?= $percent($results['voted'], $results['voters']) ?>). Percentages below are of all ballots cast.
+        voters voted (<?= $percent($results['voted'], $results['voters']) ?>). Percentages below are of the ballots that had each position.
+        <?php if ($results['weighted']): ?>
+            <br>Votes are weighted by shares or units: <?= number_format($results['voted_weight']) ?> of <?= number_format($results['voter_weight']) ?> voted.
+        <?php endif; ?>
     </p>
 </div>
+
+<?= View::partial('elections/_quorum', ['quorum' => $results['quorum'], 'live' => false]) ?>
 
 <?php if ($results['ballots'] !== $results['voted']): ?>
     <div class="alert alert-danger" role="alert">
@@ -36,3 +41,7 @@ $percent = fn (int $part, int $whole): string => $whole === 0 ? '0%' : round($pa
 <?php endif; ?>
 
 <?= View::partial('elections/_tally', ['results' => $results, 'live' => false]) ?>
+
+<div class="mt-4">
+    <?= View::partial('elections/_turnout_groups', ['groups' => $results['groups'], 'labels' => $results['labels'], 'turnout' => $results['turnout']]) ?>
+</div>

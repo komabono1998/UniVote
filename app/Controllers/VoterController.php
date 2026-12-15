@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Mailer;
 use App\Core\View;
+use App\Core\VoterGroups;
 use App\Core\VoterList;
 use PDOException;
 
@@ -54,16 +55,19 @@ final class VoterController extends VoterBaseController
         }
 
         $pdo = $this->pdo();
+        // A voter already on the list gets a missing email, and a new group or weight when one is given.
         $insert = $pdo->prepare(
-            'INSERT INTO voters (election_id, identifier, name, email) VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE email = COALESCE(email, VALUES(email))'
+            'INSERT INTO voters (election_id, identifier, name, email, group_id, weight) VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE email = COALESCE(email, VALUES(email)),
+                 group_id = COALESCE(VALUES(group_id), group_id), weight = IF(? IS NULL, weight, VALUES(weight))'
         );
         $added = 0;
         $updated = 0;
 
-        $this->transaction(function () use ($rows, $insert, $election, &$added, &$updated): void {
-            foreach ($rows as [$identifier, $name, $email]) {
-                $insert->execute([$election['id'], $identifier, $name, $email]);
+        $this->transaction(function () use ($rows, $insert, $election, $pdo, &$added, &$updated): void {
+            foreach ($rows as [$identifier, $name, $email, $path, $weight]) {
+                $group = VoterGroups::findOrCreate($pdo, (int) $election['id'], $path);
+                $insert->execute([$election['id'], $identifier, $name, $email, $group, $weight ?? 1, $weight]);
                 // MariaDB reports 1 for a new row, 2 for a changed one and 0 for no change.
                 $added += $insert->rowCount() === 1 ? 1 : 0;
                 $updated += $insert->rowCount() === 2 ? 1 : 0;
@@ -73,7 +77,7 @@ final class VoterController extends VoterBaseController
         $skipped = count($rows) - $added - $updated;
         $this->audit($user, 'voters.imported', "election {$election['id']}: {$added} added");
         View::flash("{$added} voter(s) added."
-            . ($updated ? " {$updated} got an email address." : '')
+            . ($updated ? " {$updated} already on the list were updated." : '')
             . ($skipped ? " {$skipped} already on the list." : ''));
         $this->back($election);
     }
@@ -84,11 +88,12 @@ final class VoterController extends VoterBaseController
         [$user, $election] = $this->draftElection($id);
         $fields = $this->voterFields();
 
-        $error = VoterList::rowError(...$fields);
+        [$group, $weight] = $this->groupAndWeight($election);
+        $error = VoterList::rowError(...$fields) ?? VoterList::weightError($weight);
         if ($error === null) {
             try {
-                $this->pdo()->prepare('INSERT INTO voters (election_id, identifier, name, email) VALUES (?, ?, ?, ?)')
-                    ->execute([$election['id'], ...VoterList::row(...$fields)]);
+                $this->pdo()->prepare('INSERT INTO voters (election_id, identifier, name, email, group_id, weight) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$election['id'], ...VoterList::row(...$fields), $group, $weight === '' ? 1 : (int) $weight]);
             } catch (PDOException $e) {
                 if ($e->getCode() !== '23000') {
                     throw $e;
@@ -127,25 +132,29 @@ final class VoterController extends VoterBaseController
         [$user, $election] = $this->editableList($id);
         $voter = $this->voter($election, $voterId);
         $old = array_combine(['identifier', 'name', 'email'], $this->voterFields());
-        if ($election['status'] !== 'draft') {
+        $draft = $election['status'] === 'draft';
+        if (!$draft) {
             $old['identifier'] = $voter['identifier'];
         }
+        // The group and weight decide what a voter may vote on and how much it counts, so they lock when voting opens.
+        [$group, $weight] = $draft ? $this->groupAndWeight($election) : [$voter['group_id'], (string) $voter['weight']];
+        $old += ['group_id' => (string) $group, 'weight' => $weight];
 
-        $error = VoterList::rowError(...array_values($old));
+        $error = VoterList::rowError($old['identifier'], $old['name'], $old['email']) ?? VoterList::weightError($weight);
         if ($error !== null) {
             $this->editForm($election, $voter, $old, ucfirst($error), 422);
 
             return;
         }
 
-        [$identifier, $name, $email] = VoterList::row(...array_values($old));
+        [$identifier, $name, $email] = VoterList::row($old['identifier'], $old['name'], $old['email']);
         try {
             // A new address has not been sent the current code, so it can be emailed again.
             $this->pdo()->prepare(
-                'UPDATE voters SET identifier = ?, name = ?, email = ?,
+                'UPDATE voters SET identifier = ?, name = ?, email = ?, group_id = ?, weight = ?,
                         code_emailed = IF(email <=> ?, code_emailed, 0)
                  WHERE id = ?'
-            )->execute([$identifier, $name, $email, $email, $voter['id']]);
+            )->execute([$identifier, $name, $email, $group, $weight === '' ? 1 : (int) $weight, $email, $voter['id']]);
         } catch (PDOException $e) {
             if ($e->getCode() !== '23000') {
                 throw $e;
@@ -185,6 +194,15 @@ final class VoterController extends VoterBaseController
     }
 
     /** @return array{0: string, 1: string, 2: string} trimmed identifier, name and email from the form */
+    /** The group chosen in the form (null for none) and the weight as typed. @return array{0: ?int, 1: string} */
+    private function groupAndWeight(array $election): array
+    {
+        $group = $this->input('group_id');
+        $groups = VoterGroups::all($this->pdo(), (int) $election['id']);
+
+        return [isset($groups[(int) $group]) ? (int) $group : null, trim($this->input('weight'))];
+    }
+
     private function voterFields(): array
     {
         return [trim($this->input('identifier')), trim($this->input('name')), strtolower(trim($this->input('email')))];
@@ -204,6 +222,7 @@ final class VoterController extends VoterBaseController
     {
         View::render('voters/edit', [
             'title'    => 'Edit voter',
+            'groups'   => VoterGroups::all($this->pdo(), (int) $election['id']),
             'election' => $election,
             'voter'    => $voter,
             'old'      => $old,
@@ -226,8 +245,17 @@ final class VoterController extends VoterBaseController
 
         // Search matches the identifier, name or email anywhere; % and _ are taken literally.
         $search = mb_substr(trim((string) filter_input(INPUT_GET, 'q')), 0, 190);
+        $groups = VoterGroups::all($this->pdo(), (int) $election['id']);
+        $groupFilter = (int) filter_input(INPUT_GET, 'group', FILTER_VALIDATE_INT);
         $where = 'election_id = ?';
         $params = [$election['id']];
+        if (isset($groups[$groupFilter])) {
+            // The chosen group and every group under it.
+            $inside = array_keys(array_filter($groups, fn ($g) => in_array($groupFilter, $g['ancestors'], true)));
+            $where .= ' AND group_id IN (' . implode(',', array_map('intval', $inside)) . ')';
+        } else {
+            $groupFilter = 0;
+        }
         if ($search !== '') {
             $like = '%' . addcslashes($search, '\\%_') . '%';
             $where .= ' AND (identifier LIKE ? OR name LIKE ? OR email LIKE ?)';
@@ -242,7 +270,7 @@ final class VoterController extends VoterBaseController
         $page = min($pages, max(1, (int) filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT)));
 
         $stmt = $this->pdo()->prepare(
-            "SELECT id, identifier, name, email, has_voted, code_emailed, code_hash IS NOT NULL AS has_code
+            "SELECT id, identifier, name, email, group_id, weight, has_voted, code_emailed, code_hash IS NOT NULL AS has_code
              FROM voters WHERE {$where} ORDER BY identifier LIMIT ? OFFSET ?"
         );
         $stmt->execute([...$params, self::PER_PAGE, ($page - 1) * self::PER_PAGE]);
@@ -255,6 +283,8 @@ final class VoterController extends VoterBaseController
             'page'     => $page,
             'pages'    => $pages,
             'search'   => $search,
+            'groups'   => $groups,
+            'groupFilter' => $groupFilter,
             'matches'  => $matches,
             'errors'   => $errors,
             'pasted'   => $pasted,
