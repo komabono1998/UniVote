@@ -32,6 +32,7 @@ final class ElectionController extends Controller
             'live_results'  => '1',
             'weighted'      => $defaults['weighted'] ? '1' : '0',
             'quorum'        => (string) ($defaults['quorum'] ?? ''),
+            'access'        => $defaults['access'] ?? 'register',
             'add_suggested' => '1',
         ]);
     }
@@ -50,9 +51,10 @@ final class ElectionController extends Controller
         $pdo = $this->pdo();
         $pdo->beginTransaction();
         $pdo->prepare(
-            'INSERT INTO elections (organization_id, title, description, starts_at, ends_at, live_results, weighted, quorum_percent, type)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$user['organization_id'], ...$this->columns($data), $data['type']]);
+            'INSERT INTO elections (organization_id, title, description, starts_at, ends_at, live_results, weighted, quorum_percent,
+                                    voter_instructions, access, public_ip_limit, type, public_slug)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$user['organization_id'], ...$this->columns($data), $data['type'], bin2hex(random_bytes(8))]);
         $id = (int) $pdo->lastInsertId();
 
         $suggested = $data['add_suggested'] === '1' ? ElectionTypes::get($data['type'])['positions'] : [];
@@ -94,7 +96,10 @@ final class ElectionController extends Controller
             'positions' => Election::ballot($this->pdo(), (int) $election['id']),
             'groups'    => VoterGroups::all($this->pdo(), (int) $election['id']),
             'labels'    => VoterGroups::labels($election),
+            'publicUrl' => $election['access'] !== 'register' && $election['public_slug'] !== null
+                ? rtrim($this->config['app_url'], '/') . "/v/{$election['public_slug']}" : null,
             'turnout'   => $stmt->fetch(),
+            'ballots'   => Election::counts($this->pdo(), (int) $election['id'])['ballots'],
             'state'     => Election::votingState($election),
             'blockers'  => $election['status'] === 'draft' ? Election::blockers($this->pdo(), $election) : [],
         ]);
@@ -114,7 +119,8 @@ final class ElectionController extends Controller
             $this->pdo()->prepare("UPDATE elections SET status = 'open' WHERE id = ? AND status = 'draft'")
                 ->execute([$election['id']]);
             $this->audit($user, 'election.opened', "election {$election['id']}");
-            View::flash('The election is open. Share this address with voters: ' . rtrim($this->config['app_url'], '/') . '/vote', false, $this->nextAction($election));
+            $address = rtrim($this->config['app_url'], '/') . ($election['access'] === 'register' ? '/vote' : "/v/{$election['public_slug']}");
+            View::flash('The election is open. Share this address with voters: ' . $address, false, $this->nextAction($election));
         }
 
         View::redirect("elections/{$election['id']}");
@@ -160,6 +166,9 @@ final class ElectionController extends Controller
             'type'        => $election['type'],
             'weighted'    => (string) $election['weighted'],
             'quorum'      => (string) ($election['quorum_percent'] ?? ''),
+            'voter_instructions' => (string) $election['voter_instructions'],
+            'access'      => $election['access'],
+            'public_ip_limit' => (string) ($election['public_ip_limit'] ?? ''),
         ]);
     }
 
@@ -174,8 +183,9 @@ final class ElectionController extends Controller
             return;
         }
 
-        $this->pdo()->prepare('UPDATE elections SET title = ?, description = ?, starts_at = ?, ends_at = ?, live_results = ?, weighted = ?, quorum_percent = ?, type = ? WHERE id = ?')
-            ->execute([...$this->columns($data), $data['type'], $election['id']]);
+        $this->pdo()->prepare('UPDATE elections SET title = ?, description = ?, starts_at = ?, ends_at = ?, live_results = ?, weighted = ?, quorum_percent = ?,
+                    voter_instructions = ?, access = ?, public_ip_limit = ?, type = ?, public_slug = COALESCE(public_slug, ?) WHERE id = ?')
+            ->execute([...$this->columns($data), $data['type'], bin2hex(random_bytes(8)), $election['id']]);
 
         $this->audit($user, 'election.updated', "election {$election['id']}");
         View::flash('Election saved.', false, $this->nextAction($election));
@@ -227,6 +237,9 @@ final class ElectionController extends Controller
         $data = [
             'title'       => trim($this->input('title')),
             'description' => trim($this->input('description')),
+            'voter_instructions' => trim(str_replace("\r\n", "\n", $this->input('voter_instructions'))),
+            'access'      => in_array($this->input('access'), ['public_device', 'public_email'], true) ? $this->input('access') : 'register',
+            'public_ip_limit' => trim($this->input('public_ip_limit')),
             'starts_at'   => $this->input('starts_at'),
             'ends_at'     => $this->input('ends_at'),
             'live_results' => $this->input('live_results') === '1' ? '1' : '0',
@@ -245,6 +258,15 @@ final class ElectionController extends Controller
         }
         if (mb_strlen($data['description']) > 2000) {
             $errors['description'] = 'Keep the description under 2000 characters.';
+        }
+        if (mb_strlen($data['voter_instructions']) > 2000) {
+            $errors['voter_instructions'] = 'Keep the instructions under 2000 characters.';
+        }
+        if ($data['public_ip_limit'] !== '' && (!ctype_digit($data['public_ip_limit']) || (int) $data['public_ip_limit'] < 1 || (int) $data['public_ip_limit'] > 10000)) {
+            $errors['public_ip_limit'] = 'Enter a number from 1 to 10000, or leave it empty for no limit.';
+        }
+        if ($data['access'] === 'public_email' && !\App\Core\Mailer::isConfigured($this->config['mail'])) {
+            $errors['access'] = 'Email is not set up on this server, so voters could not receive their codes. Choose another option.';
         }
         foreach (['starts_at', 'ends_at'] as $field) {
             if ($data[$field] !== '' && $this->parseDate($data[$field]) === null) {
@@ -269,6 +291,9 @@ final class ElectionController extends Controller
             (int) $data['live_results'],
             (int) $data['weighted'],
             $data['quorum'] !== '' ? (int) $data['quorum'] : null,
+            $data['voter_instructions'] !== '' ? $data['voter_instructions'] : null,
+            $data['access'],
+            $data['public_ip_limit'] !== '' ? (int) $data['public_ip_limit'] : null,
         ];
     }
 

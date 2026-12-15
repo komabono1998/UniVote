@@ -2,7 +2,8 @@
 // - a link to a part of the page scrolls to it, opens any folded section around it,
 //   highlights it for a moment and puts the cursor in the first field to fill in;
 // - a form marked data-reload-after (a file download) refreshes the page afterwards,
-//   so the counts and the next step are up to date.
+//   so the counts and the next step are up to date;
+// - a button with data-copy copies a field, such as the public voting link.
 (function () {
     'use strict';
 
@@ -65,6 +66,28 @@
             event.preventDefault();
             reveal(url.hash);
         }
+    });
+
+    // "Copy link" buttons copy the text of the field they point to.
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var field = document.querySelector(button.dataset.copy);
+            if (!field) {
+                return;
+            }
+            var done = function () {
+                var label = button.textContent;
+                button.textContent = 'Copied ✓';
+                setTimeout(function () { button.textContent = label; }, 2000);
+            };
+            field.select();
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(field.value).then(done, function () { document.execCommand('copy'); done(); });
+            } else {
+                document.execCommand('copy'); // older browsers, and pages on plain http such as a local test copy
+                done();
+            }
+        });
     });
 
     document.querySelectorAll('form[data-reload-after]').forEach(function (form) {

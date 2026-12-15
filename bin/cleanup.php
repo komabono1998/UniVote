@@ -22,6 +22,7 @@ $statements = [
     'old login failures'         => 'DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY',
     'old sign-up records'        => 'DELETE FROM signup_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY',
     'old wrong voting codes'     => 'DELETE FROM code_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY',
+    'old public vote records'    => 'DELETE FROM public_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY',
 ];
 foreach ($statements as $label => $sql) {
     printf("%-28s %d removed\n", $label, $pdo->exec($sql));

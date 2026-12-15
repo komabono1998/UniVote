@@ -19,9 +19,14 @@ $percent = fn (int $part, int $whole): string => $whole === 0 ? '0%' : round($pa
 </div>
 
 <div class="card card-body shadow-sm mb-4">
+    <?php if ($election['access'] === 'public_device'): ?>
+        <div class="stat"><?= number_format($results['ballots']) ?></div>
+        <p class="text-body-secondary mb-0">votes cast by the public, one per device. Percentages below are of the ballots that had each position.
+    <?php else: ?>
     <div class="stat"><?= $results['voted'] ?> of <?= $results['voters'] ?></div>
     <p class="text-body-secondary mb-0">
-        voters voted (<?= $percent($results['voted'], $results['voters']) ?>). Percentages below are of the ballots that had each position.
+        <?= $election['access'] === 'public_email' ? 'confirmed email addresses voted' : 'voters voted' ?> (<?= $percent($results['voted'], $results['voters']) ?>). Percentages below are of the ballots that had each position.
+    <?php endif; ?>
         <?php if ($results['weighted']): ?>
             <br>Votes are weighted by shares or units: <?= number_format($results['voted_weight']) ?> of <?= number_format($results['voter_weight']) ?> voted.
         <?php endif; ?>

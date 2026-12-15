@@ -233,9 +233,14 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                 <?php if ($counts['without_code'] > 0): ?>
                     <form method="post" action="<?= $url('/codes') ?>" data-reload-after="2500">
                         <?= Csrf::field() ?>
-                        <button class="btn btn-primary" id="download-codes-button" type="submit">Generate and download <?= (int) $counts['without_code'] ?> code(s)</button>
+                        <p class="small fw-semibold mb-2">Generate <?= (int) $counts['without_code'] ?> code(s) as:</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-primary" id="download-codes-button" type="submit" name="format" value="pdf">PDF slips to print</button>
+                            <button class="btn btn-outline-primary" type="submit" name="format" value="xlsx">Excel list</button>
+                            <button class="btn btn-outline-secondary" type="submit" name="format" value="csv">CSV</button>
+                        </div>
                     </form>
-                    <p class="small text-body-secondary mt-2">The page refreshes by itself after the download.</p>
+                    <p class="small text-body-secondary mt-2 mb-0">PDF slips: eight per page with each voter's name, ID, code, the voting address and how to vote. Cut along the dashed lines. The page refreshes by itself after the download.</p>
                 <?php endif; ?>
 
                 <?php if ($issued > 0): ?>
@@ -245,7 +250,11 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                             <?= Csrf::field() ?>
                             <input type="hidden" name="replace" value="1">
                             <p class="small text-body">Every code already handed out to someone who has not voted will stop working.</p>
-                            <button class="btn btn-danger btn-sm" type="submit">Replace and download</button>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button class="btn btn-danger btn-sm" type="submit" name="format" value="pdf">Replace as PDF slips</button>
+                                <button class="btn btn-outline-danger btn-sm" type="submit" name="format" value="xlsx">Replace as Excel</button>
+                                <button class="btn btn-outline-danger btn-sm" type="submit" name="format" value="csv">Replace as CSV</button>
+                            </div>
                         </form>
                     </details>
                 <?php endif; ?>

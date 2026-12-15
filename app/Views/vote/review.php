@@ -4,12 +4,13 @@ use App\Core\Csrf;
 use App\Core\View;
 
 $photo = fn (array $candidate): string => View::partial('elections/_photo', ['candidate' => $candidate]);
+$base ??= 'vote';
 ?>
 <div class="readable mx-auto">
     <h1 class="h3">Review your vote</h1>
     <p><?= View::e($voter['title']) ?>. Nothing is recorded until you cast it, and it cannot be changed afterwards.</p>
 
-    <form method="post" action="<?= View::e(View::url('vote/cast')) ?>">
+    <form method="post" action="<?= View::e(View::url("{$base}/cast")) ?>">
         <?= Csrf::field() ?>
         <div class="card shadow-sm mb-4">
             <ul class="list-group list-group-flush">
@@ -34,7 +35,7 @@ $photo = fn (array $candidate): string => View::partial('elections/_photo', ['ca
         </div>
         <div class="d-grid gap-2 d-sm-flex">
             <button class="btn btn-success btn-lg" type="submit">Cast my vote</button>
-            <button class="btn btn-outline-secondary btn-lg" type="submit" formaction="<?= View::e(View::url('vote/ballot')) ?>">Change my choices</button>
+            <button class="btn btn-outline-secondary btn-lg" type="submit" formaction="<?= View::e(View::url("{$base}/ballot")) ?>">Change my choices</button>
         </div>
     </form>
 </div>

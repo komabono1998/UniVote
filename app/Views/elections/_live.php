@@ -16,10 +16,16 @@ $stateText = [
     <div class="col-md-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
-                <div class="small text-body-secondary fw-semibold">Turnout</div>
-                <div class="dash-stat-value"><?= $percent($voted, $voters) ?>%</div>
-                <div class="small text-body-secondary"><?= number_format($voted) ?> of <?= number_format($voters) ?> voters have voted</div>
-                <progress class="result-bar mt-2" max="<?= max(1, $voters) ?>" value="<?= $voted ?>"></progress>
+                <?php if ($election['access'] === 'public_device'): ?>
+                    <div class="small text-body-secondary fw-semibold">Votes cast</div>
+                    <div class="dash-stat-value"><?= number_format($ballots) ?></div>
+                    <div class="small text-body-secondary">by the public, one per device</div>
+                <?php else: ?>
+                    <div class="small text-body-secondary fw-semibold">Turnout</div>
+                    <div class="dash-stat-value"><?= $percent($voted, $voters) ?>%</div>
+                    <div class="small text-body-secondary"><?= number_format($voted) ?> of <?= number_format($voters) ?> <?= $election['access'] === 'public_email' ? 'confirmed addresses' : 'voters' ?> have voted</div>
+                    <progress class="result-bar mt-2" max="<?= max(1, $voters) ?>" value="<?= $voted ?>"></progress>
+                <?php endif; ?>
             </div>
         </div>
     </div>

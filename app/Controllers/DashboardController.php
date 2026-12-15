@@ -21,7 +21,7 @@ final class DashboardController extends Controller
         $stmt->execute([$user['organization_id']]);
 
         $groups = ['live' => [], 'setup' => [], 'closed' => []];
-        $totals = ['elections' => 0, 'live' => 0, 'voters' => 0, 'voted' => 0];
+        $totals = ['elections' => 0, 'live' => 0, 'voters' => 0, 'voted' => 0, 'ballots' => 0];
         foreach ($stmt->fetchAll() as $row) {
             $counts = array_map('intval', array_intersect_key($row, array_flip(Election::COUNT_KEYS)));
             $steps = Election::steps($row, $counts);
@@ -44,6 +44,7 @@ final class DashboardController extends Controller
             if ($row['status'] !== 'draft') { // turnout only means something once voting has started
                 $totals['voters'] += $counts['voters'];
                 $totals['voted'] += $counts['voted'];
+                $totals['ballots'] += $counts['ballots'];
             }
         }
 

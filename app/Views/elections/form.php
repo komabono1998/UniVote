@@ -58,6 +58,37 @@ $typeInfo = ElectionTypes::get($type);
             </div>
         </div>
 
+        <h2 class="h6 fw-bold mt-2 mb-3">Who can vote</h2>
+        <?php $access = $old['access'] ?? 'register'; ?>
+        <div class="mb-3 access-options<?= isset($errors['access']) ? ' is-invalid' : '' ?>">
+            <?php foreach ([
+                'register'      => ['Only voters on the register', 'You import the voters. Each gets a one-time code, by email or on a printed slip, and votes once with their voter ID and code.'],
+                'public_device' => ['Anyone with the link: one vote per device', 'For pageants, awards and polls. No register. A phone or browser can vote once; someone with several devices could vote more than once.'],
+                'public_email'  => ['Anyone with the link who confirms an email address', 'No register. Voters type their email, receive a one-time code and vote once per address. Needs email set up on the server.'],
+            ] as $value => [$label, $explain]): ?>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="access" id="access-<?= $value ?>" value="<?= $value ?>"<?= $access === $value ? ' checked' : '' ?>>
+                    <label class="form-check-label" for="access-<?= $value ?>"><strong><?= View::e($label) ?></strong>
+                        <span class="d-block small text-body-secondary"><?= View::e($explain) ?></span></label>
+                </div>
+            <?php endforeach; ?>
+            <?= View::feedback($errors, 'access') ?>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="public_ip_limit">Public votes per day from one network <span class="text-body-secondary">(optional, public voting only)</span></label>
+            <input class="form-control<?= View::invalid($errors, 'public_ip_limit') ?>" id="public_ip_limit" name="public_ip_limit" type="number" min="1" max="10000" inputmode="numeric" value="<?= View::e($old['public_ip_limit'] ?? '') ?>" placeholder="No limit">
+            <?= View::feedback($errors, 'public_ip_limit') ?>
+            <div class="form-text">Limits repeat voting from one connection. Many people can share one connection (a campus or office Wi-Fi), so keep it generous.</div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="voter_instructions">Instructions for voters <span class="text-body-secondary">(optional)</span></label>
+            <textarea class="form-control<?= View::invalid($errors, 'voter_instructions') ?>" id="voter_instructions" name="voter_instructions" maxlength="2000" rows="3"
+                      placeholder="For example: polling help desk in the Main Hall, 8am to 5pm."><?= View::e($old['voter_instructions'] ?? '') ?></textarea>
+            <?= View::feedback($errors, 'voter_instructions') ?>
+            <div class="form-text">Printed on code slips, sent in code emails and shown above the ballot, with the standard steps for voting.</div>
+        </div>
+
         <h2 class="h6 fw-bold mt-2 mb-3">Voting rules</h2>
 
         <div class="form-check mb-3">

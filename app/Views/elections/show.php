@@ -83,9 +83,28 @@ $fix = function (string $blocker) use ($positions, $url): ?string {
     </div>
 </section>
 
+<?php if ($publicUrl !== null): ?>
+    <section class="card border-0 shadow-sm mb-4 public-link" aria-labelledby="public-heading">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-1" id="public-heading">Public voting link</h2>
+            <p class="small text-body-secondary mb-2">
+                <?= $election['access'] === 'public_email'
+                    ? 'Anyone with this link can vote after confirming an email address. Each address votes once.'
+                    : 'Anyone with this link can vote. Each phone or browser votes once.' ?>
+                <?= $election['status'] === 'draft' ? 'It starts working when you open voting.' : '' ?>
+            </p>
+            <div class="input-group">
+                <input class="form-control font-monospace" id="public-url" value="<?= View::e($publicUrl) ?>" readonly aria-label="Public voting link">
+                <button class="btn btn-primary" type="button" data-copy="#public-url">Copy link</button>
+                <a class="btn btn-outline-secondary" href="<?= View::e($publicUrl) ?>" target="_blank" rel="noopener">Open</a>
+            </div>
+        </div>
+    </section>
+<?php endif; ?>
+
 <div class="d-flex flex-wrap gap-2 mb-4">
-    <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-primary btn-sm" href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
-    <?php if (Role::allows('voters.view')): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/groups') ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a><?php endif; ?>
+    <?php if (Role::allows('voters.view') && $election['access'] !== 'public_device'): ?><a class="btn btn-outline-primary btn-sm" href="<?= $url('/voters') ?>">Voters</a><?php endif; ?>
+    <?php if (Role::allows('voters.view') && $election['access'] === 'register'): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/groups') ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a><?php endif; ?>
     <?php if ($draft): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $url('/edit') ?>">Edit details</a><?php endif; ?>
     <?php if ($election['status'] === 'closed' && Role::allows('results.view')): ?><a class="btn btn-primary btn-sm" href="<?= $url('/results') ?>">View results</a><?php endif; ?>
     <?php if (in_array($election['status'], ['open', 'paused'], true) && $election['live_results'] && Role::allows('results.view')): ?>
@@ -127,16 +146,25 @@ $fix = function (string $blocker) use ($positions, $url): ?string {
                         <?php endif; ?>
                     <?php endif; ?>
                 <?php else: ?>
-                    <div class="stat"><?= (int) $turnout['voted'] ?> of <?= (int) $turnout['total'] ?></div>
-                    <p class="text-body-secondary small mb-2">voters have voted (<?= $percent ?>%)</p>
-                    <progress class="result-bar mb-3" max="<?= max(1, (int) $turnout['total']) ?>" value="<?= (int) $turnout['voted'] ?>"></progress>
+                    <?php if ($election['access'] === 'public_device'): ?>
+                        <div class="stat"><?= number_format((int) $ballots) ?></div>
+                        <p class="text-body-secondary small mb-3">votes cast</p>
+                    <?php else: ?>
+                        <div class="stat"><?= (int) $turnout['voted'] ?> of <?= (int) $turnout['total'] ?></div>
+                        <p class="text-body-secondary small mb-2"><?= $election['access'] === 'public_email' ? 'confirmed email addresses have voted' : 'voters have voted' ?> (<?= $percent ?>%)</p>
+                        <progress class="result-bar mb-3" max="<?= max(1, (int) $turnout['total']) ?>" value="<?= (int) $turnout['voted'] ?>"></progress>
+                    <?php endif; ?>
 
                     <?php if ($election['status'] === 'paused'): ?>
                         <div class="alert alert-warning py-2">Voting is paused. Voters are told to try again later.</div>
                     <?php elseif ($election['status'] === 'open'): ?>
                         <p class="small">
                             <?= ['scheduled' => 'Voting begins at the start time.', 'running' => 'Votes are being accepted.', 'ended' => 'The end time has passed. No more votes are accepted.'][$state] ?>
-                            Voters go to <a class="break" href="<?= View::e(View::url('vote')) ?>"><?= View::e(View::url('vote')) ?></a>.
+                            <?php if ($publicUrl !== null): ?>
+                                Share the public link above.
+                            <?php else: ?>
+                                Voters go to <a class="break" href="<?= View::e(View::url('vote')) ?>"><?= View::e(View::url('vote')) ?></a>.
+                            <?php endif; ?>
                         </p>
                     <?php endif; ?>
 
