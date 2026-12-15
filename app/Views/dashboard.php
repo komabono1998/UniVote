@@ -76,7 +76,7 @@ $sections = [
         ['Elections', $totals['elections'], count($groups['setup']) . ' being set up', 'ballot'],
         ['Voting now', $totals['live'], $totals['live'] === 1 ? 'election open or paused' : 'elections open or paused', 'check'],
         ['Registered voters', $totals['voters'], 'in elections that have opened', 'users'],
-        ['Votes cast', $totals['voted'], $percent($totals['voted'], $totals['voters']) . '% turnout', 'chart'],
+        ['Votes cast', $totals['ballots'], $totals['voters'] > 0 ? $percent($totals['voted'], $totals['voters']) . '% turnout on registers' : 'across your elections', 'chart'],
     ] as [$label, $value, $sub, $name]): ?>
         <div class="col-6 col-lg-3">
             <div class="card border-0 shadow-sm h-100 dash-stat">
@@ -175,10 +175,19 @@ if (Role::allows('organization.manage')) {
                                         </p>
                                     <?php else: ?>
                                         <div class="d-flex justify-content-between small mb-1 mt-1">
-                                            <span><strong><?= number_format($c['voted']) ?></strong> of <?= number_format($c['voters']) ?> voted</span>
-                                            <span class="fw-semibold"><?= $percent($c['voted'], $c['voters']) ?>%</span>
+                                            <?php if ($election['access'] === 'public_device'): ?>
+                                                <span><strong><?= number_format($c['ballots']) ?></strong> public votes</span>
+                                                <span class="badge text-bg-light border">Public</span>
+                                            <?php else: ?>
+                                                <span><strong><?= number_format($c['voted']) ?></strong> of <?= number_format($c['voters']) ?> voted</span>
+                                                <span class="fw-semibold"><?= $percent($c['voted'], $c['voters']) ?>%</span>
+                                            <?php endif; ?>
                                         </div>
-                                        <progress class="result-bar mb-3" max="<?= max(1, $c['voters']) ?>" value="<?= $c['voted'] ?>"></progress>
+                                        <?php if ($election['access'] !== 'public_device'): ?>
+                                            <progress class="result-bar mb-3" max="<?= max(1, $c['voters']) ?>" value="<?= $c['voted'] ?>"></progress>
+                                        <?php else: ?>
+                                            <div class="mb-3"></div>
+                                        <?php endif; ?>
                                     <?php endif; ?>
 
                                     <div class="mt-auto d-flex flex-wrap gap-2">

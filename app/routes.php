@@ -12,6 +12,7 @@ use App\Controllers\HomeController;
 use App\Controllers\PasswordResetController;
 use App\Controllers\PhotoController;
 use App\Controllers\PlatformController;
+use App\Controllers\PublicVoteController;
 use App\Controllers\ResultsController;
 use App\Controllers\SettingsController;
 use App\Controllers\StaffController;
@@ -85,6 +86,13 @@ return function (Router $router, array $config): void {
     $router->get('/elections/{id}/results', [$results, 'show']);
     $router->get('/elections/{id}/results\.csv', [$results, 'csv']);
     $router->get('/audit', [new AuditController($config), 'index']);
+
+    $public = new PublicVoteController($config);
+    $router->get('/v/{slug}', [$public, 'show']);
+    $router->post('/v/{slug}/ballot', [$public, 'ballotAgain']);
+    $router->post('/v/{slug}/review', [$public, 'review']);
+    $router->post('/v/{slug}/cast', [$public, 'cast']);
+    $router->post('/v/{slug}/email', [$public, 'email']);
 
     $vote = new VoteController($config);
     $router->get('/vote', [$vote, 'showCodeForm']);

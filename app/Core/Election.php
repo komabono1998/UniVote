@@ -84,7 +84,7 @@ final class Election
     /**
      * Numbers the setup steps and the dashboard need, for one election.
      *
-     * @return array{positions: int, empty_positions: int, voters: int, voted: int, without_code: int}
+     * @return array{positions: int, empty_positions: int, voters: int, voted: int, without_code: int, ballots: int}
      */
     public static function counts(PDO $pdo, int $electionId): array
     {
@@ -95,7 +95,8 @@ final class Election
     }
 
     /** Columns for each election, followed by the counts of counts(). Add a WHERE on e. */
-    public const COUNTS_SQL = 'SELECT e.id, e.title, e.status, e.starts_at, e.ends_at, e.live_results, o.timezone,
+    public const COUNTS_SQL = 'SELECT e.id, e.title, e.status, e.starts_at, e.ends_at, e.live_results, e.access, e.public_slug, o.timezone,
+            (SELECT COUNT(*) FROM ballots b WHERE b.election_id = e.id) AS ballots,
             (SELECT COUNT(*) FROM positions p WHERE p.election_id = e.id) AS positions,
             (SELECT COUNT(*) FROM positions p WHERE p.election_id = e.id
                 AND NOT EXISTS (SELECT 1 FROM candidates c WHERE c.position_id = p.id)) AS empty_positions,
@@ -104,7 +105,7 @@ final class Election
             (SELECT COUNT(*) FROM voters v WHERE v.election_id = e.id AND v.has_voted = 0 AND v.code_hash IS NULL) AS without_code
         FROM elections e JOIN organizations o ON o.id = e.organization_id';
 
-    public const COUNT_KEYS = ['positions', 'empty_positions', 'voters', 'voted', 'without_code'];
+    public const COUNT_KEYS = ['positions', 'empty_positions', 'voters', 'voted', 'without_code', 'ballots'];
 
     /**
      * The path from a new election to its results, in order. 'path' is relative to the election page.
@@ -118,7 +119,7 @@ final class Election
         $codesDone = $counts['voters'] > 0 && $counts['without_code'] === 0;
         $plural = fn (int $n, string $word): string => $n . ' ' . $word . ($n === 1 ? '' : 's');
 
-        return [
+        $steps = [
             ['key' => 'details', 'label' => 'Details', 'done' => true, 'path' => $draft ? '/edit' : '',
              'hint' => $election['ends_at'] !== null ? 'Title and voting times set' : 'Title set; times optional'],
             ['key' => 'ballot', 'label' => 'Positions & candidates', 'done' => $ballotDone, 'path' => '#ballot',
@@ -134,6 +135,13 @@ final class Election
             ['key' => 'results', 'label' => 'Close & results', 'done' => $election['status'] === 'closed', 'path' => $election['status'] === 'closed' ? '/results' : '#voting',
              'hint' => $election['status'] === 'closed' ? 'Results published to staff' : 'Close to count the votes'],
         ];
+
+        // Public voting has no register and no codes: anyone with the link votes.
+        if (($election['access'] ?? 'register') !== 'register') {
+            $steps = array_values(array_filter($steps, fn (array $step): bool => !in_array($step['key'], ['voters', 'codes'], true)));
+        }
+
+        return $steps;
     }
 
     /** The first step that is not done, or null when the election is finished. */
@@ -218,7 +226,7 @@ final class Election
 
         $stmt = $pdo->prepare('SELECT COUNT(code_hash) FROM voters WHERE election_id = ?');
         $stmt->execute([$election['id']]);
-        if ((int) $stmt->fetchColumn() === 0) {
+        if (($election['access'] ?? 'register') === 'register' && (int) $stmt->fetchColumn() === 0) {
             $blockers[] = 'Add voters and generate their codes.';
         }
 

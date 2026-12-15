@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\CodeThrottle;
+use App\Core\BallotBox;
 use App\Core\Election;
 use App\Core\View;
 use App\Core\VotingCode;
@@ -33,7 +34,8 @@ final class VoteController extends Controller
 
     public function showCodeForm(): void
     {
-        $this->codeForm();
+        // Public voting by email links here with the address filled in.
+        $this->codeForm(null, 200, mb_substr(trim((string) filter_input(INPUT_GET, 'identifier')), 0, 190));
     }
 
     public function enter(): void
@@ -153,22 +155,7 @@ final class VoteController extends Controller
                 $this->turnAway('This code has already been used or replaced.');
             }
 
-            // The ballot carries its weight but nothing that says whose it is.
-            $ballotId = random_bytes(16);
-            $pdo->prepare('INSERT INTO ballots (id, election_id, weight) VALUES (?, ?, ?)')
-                ->execute([$ballotId, $voter['election_id'], $voter['weighted'] ? max(1, (int) $voter['weight']) : 1]);
-            $insert = $pdo->prepare(
-                'INSERT INTO ballot_choices (ballot_id, election_id, position_id, candidate_id) VALUES (?, ?, ?, ?)'
-            );
-            $abstain = $pdo->prepare('INSERT INTO ballot_abstentions (ballot_id, election_id, position_id) VALUES (?, ?, ?)');
-            foreach ($choices as $positionId => $candidateIds) {
-                if ($candidateIds === []) {
-                    $abstain->execute([$ballotId, $voter['election_id'], $positionId]);
-                }
-                foreach ($candidateIds as $candidateId) {
-                    $insert->execute([$ballotId, $voter['election_id'], $positionId, $candidateId]);
-                }
-            }
+            BallotBox::store($pdo, (int) $voter['election_id'], $choices, $voter['weighted'] ? (int) $voter['weight'] : 1);
             $pdo->commit();
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -205,7 +192,7 @@ final class VoteController extends Controller
         }
 
         $stmt = $this->pdo()->prepare(
-            'SELECT v.id, v.name, v.has_voted, v.election_id, v.group_id, v.weight, e.weighted, e.title, e.status, e.starts_at, e.ends_at,
+            'SELECT v.id, v.name, v.has_voted, v.election_id, v.group_id, v.weight, e.weighted, e.voter_instructions, e.title, e.status, e.starts_at, e.ends_at,
                     o.name AS organization_name, o.timezone, o.status AS organization_status
              FROM voters v
              JOIN elections e ON e.id = v.election_id
@@ -234,47 +221,15 @@ final class VoteController extends Controller
         return Election::ballotFor($this->pdo(), (int) $voter['election_id'], $voter['group_id'] === null ? null : (int) $voter['group_id']);
     }
 
-    /**
-     * The submitted choices that are valid for this ballot, as position id => the chosen candidate ids.
-     * An empty list is an abstention. A position with several seats takes from 1 up to that many candidates;
-     * "0" means abstain and cannot be combined with a candidate.
-     *
-     * @return array<int, list<int>>
-     */
+    /** @return array<int, list<int>> */
     private function choices(array $positions): array
     {
-        $submitted = is_array($_POST['choice'] ?? null) ? $_POST['choice'] : [];
-        $choices = [];
-
-        foreach ($positions as $positionId => $position) {
-            $value = $submitted[$positionId] ?? null;
-            $values = is_string($value) ? [$value] : (is_array($value) ? array_filter($value, 'is_string') : []);
-            $values = array_values(array_unique($values));
-            if ($values === ['0']) {
-                $choices[$positionId] = [];
-                continue;
-            }
-            $valid = $values !== [] && count($values) <= $position['seats'];
-            foreach ($values as $candidate) {
-                $valid = $valid && ctype_digit($candidate) && isset($position['candidates'][(int) $candidate]);
-            }
-            if ($valid) {
-                $choices[$positionId] = array_map('intval', $values);
-            }
-        }
-
-        return $choices;
+        return BallotBox::choices($positions, $_POST['choice'] ?? null);
     }
 
-    /** Says which positions still need an answer. */
     private function missing(array $positions, array $choices): string
     {
-        $titles = [];
-        foreach (array_diff_key($positions, $choices) as $position) {
-            $titles[] = $position['seats'] > 1 ? "{$position['title']} (choose 1 to {$position['seats']}, or abstain)" : $position['title'];
-        }
-
-        return 'Make a choice for every position, or choose to abstain. Still to answer: ' . implode('; ', $titles) . '.';
+        return BallotBox::missing($positions, $choices);
     }
 
     private function turnAway(string $message): never

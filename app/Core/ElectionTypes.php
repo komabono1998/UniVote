@@ -68,6 +68,17 @@ final class ElectionTypes
                 ['Treasurer', 'candidates', 1, null],
             ],
         ],
+        'public' => [
+            'label'       => "Pageant or people's choice award",
+            'explain'     => 'Open to the public with a link, no voter register: pageants, awards, competitions and polls.',
+            'groups'      => ['Category', 'Subcategory', 'Section'],
+            'weighted'    => false,
+            'quorum'      => null,
+            'access'      => 'public_device',
+            'positions'   => [
+                ["People's Choice", 'candidates', 1, 'Vote for your favourite.'],
+            ],
+        ],
         'general' => [
             'label'       => 'Other or custom',
             'explain'     => 'Start empty and set it up your own way.',

@@ -4,17 +4,23 @@ use App\Core\Csrf;
 use App\Core\View;
 
 $photo = fn (array $candidate): string => View::partial('elections/_photo', ['candidate' => $candidate]);
+$base ??= 'vote'; // public voting uses its own address
+$instructions = trim((string) ($voter['voter_instructions'] ?? ''));
 ?>
 <div class="readable mx-auto">
     <p class="text-body-secondary small mb-1"><?= View::e($voter['organization_name']) ?></p>
     <h1 class="h3 break"><?= View::e($voter['title']) ?></h1>
-    <p><?= $voter['name'] !== null ? 'Voting as ' . View::e($voter['name']) . '. ' : '' ?>Answer each of the <?= count($positions) ?> question<?= count($positions) === 1 ? '' : 's' ?> below. You can abstain on any of them.</p>
+    <p><?= $voter['name'] !== null ? 'Voting as ' . View::e($voter['name']) . '. ' : '' ?><?= count($positions) === 1 ? 'Make your choice below. You can also abstain.' : 'Answer each of the ' . count($positions) . ' questions below. You can abstain on any of them.' ?></p>
+
+    <?php if ($instructions !== ''): ?>
+        <div class="alert alert-info small multiline"><?= View::e($instructions) ?></div>
+    <?php endif; ?>
 
     <?php if ($error !== null): ?>
         <div class="alert alert-danger" role="alert"><?= View::e($error) ?></div>
     <?php endif; ?>
 
-    <form method="post" action="<?= View::e(View::url('vote/review')) ?>">
+    <form method="post" action="<?= View::e(View::url("{$base}/review")) ?>">
         <?= Csrf::field() ?>
         <?php foreach ($positions as $positionId => $position):
             $multi = $position['seats'] > 1;
@@ -69,8 +75,10 @@ $photo = fn (array $candidate): string => View::partial('elections/_photo', ['ca
         <button class="btn btn-primary btn-lg w-100" type="submit">Review my vote</button>
     </form>
 
-    <form class="text-center mt-3" method="post" action="<?= View::e(View::url('vote/leave')) ?>">
-        <?= Csrf::field() ?>
-        <button class="btn btn-link text-body-secondary" type="submit">Leave without voting</button>
-    </form>
+    <?php if ($base === 'vote'): ?>
+        <form class="text-center mt-3" method="post" action="<?= View::e(View::url('vote/leave')) ?>">
+            <?= Csrf::field() ?>
+            <button class="btn btn-link text-body-secondary" type="submit">Leave without voting</button>
+        </form>
+    <?php endif; ?>
 </div>

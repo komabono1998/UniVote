@@ -7,7 +7,9 @@ namespace App\Controllers;
 use App\Core\CodeMail;
 use App\Core\MailException;
 use App\Core\Mailer;
+use App\Core\CodeSlips;
 use App\Core\View;
+use App\Core\VoterGroups;
 use App\Core\VoterList;
 use App\Core\VotingCode;
 
@@ -25,7 +27,7 @@ final class VoterCodeController extends VoterBaseController
 
         $voters = $this->transaction(function () use ($pdo, $election, $replace): array {
             $stmt = $pdo->prepare(
-                'SELECT id, identifier, name FROM voters WHERE election_id = ? AND has_voted = 0'
+                'SELECT id, identifier, name, email, group_id FROM voters WHERE election_id = ? AND has_voted = 0'
                 . ($replace ? '' : ' AND code_hash IS NULL')
                 . ' ORDER BY identifier FOR UPDATE'
             );
@@ -48,11 +50,37 @@ final class VoterCodeController extends VoterBaseController
         }
 
         $count = count($voters);
-        $this->audit($user, $replace ? 'voters.codes_replaced' : 'voters.codes_generated', "election {$election['id']}: {$count}");
+        $format = in_array($this->input('format'), ['pdf', 'xlsx'], true) ? $this->input('format') : 'csv';
+        $this->audit($user, $replace ? 'voters.codes_replaced' : 'voters.codes_generated', "election {$election['id']}: {$count} ({$format})");
+
+        $voteUrl = rtrim($this->config['app_url'], '/') . '/vote';
+        $groups = VoterGroups::all($pdo, (int) $election['id']);
+        foreach ($voters as &$voter) {
+            $voter['group'] = $groups[(int) $voter['group_id']]['path'] ?? '';
+        }
+        unset($voter);
+        $file = 'voting-codes-' . trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($election['title'])), '-') . "-{$election['id']}";
+        header('Cache-Control: no-store');
+
+        if ($format === 'pdf') {
+            $stmt = $pdo->prepare('SELECT name FROM organizations WHERE id = ?');
+            $stmt->execute([$election['organization_id']]);
+            header('Content-Type: application/pdf');
+            header("Content-Disposition: attachment; filename=\"{$file}.pdf\"");
+            echo CodeSlips::pdf($election, (string) $stmt->fetchColumn(), $voteUrl, $voters);
+
+            return;
+        }
+        if ($format === 'xlsx') {
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header("Content-Disposition: attachment; filename=\"{$file}.xlsx\"");
+            echo CodeSlips::xlsx($election, $voteUrl, $voters);
+
+            return;
+        }
 
         header('Content-Type: text/csv; charset=utf-8');
         header("Content-Disposition: attachment; filename=\"voting-codes-election-{$election['id']}.csv\"");
-        header('Cache-Control: no-store');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['identifier', 'name', 'voting_code'], ',', '"', '');
