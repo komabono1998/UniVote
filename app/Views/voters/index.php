@@ -24,6 +24,13 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
     <a class="btn btn-outline-secondary btn-sm" href="<?= View::e(View::url("elections/{$election['id']}/groups")) ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a>
 </div>
 
+<?php if (!empty($next)): ?>
+    <div class="next-bar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <span><strong>What's next:</strong> <?= View::e(preg_replace('/^Next: /', '', $next[0])) ?></span>
+        <a class="btn btn-primary btn-sm" href="<?= View::e(View::url($next[1])) ?>"><?= View::e($next[0]) ?> →</a>
+    </div>
+<?php endif; ?>
+
 <div class="row g-3 mb-4">
     <?php foreach ([['On the list', $counts['total']], ['Without a code', $counts['without_code']], ['Voted', $counts['voted']]] as [$label, $number]): ?>
         <div class="col-4">
@@ -145,7 +152,7 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
         <?php if ($draft): ?>
             <form class="card card-body shadow-sm mb-4" method="post" action="<?= $url() ?>" enctype="multipart/form-data">
                 <?= Csrf::field() ?>
-                <h2 class="h5" id="add-voters">Import voters</h2>
+                <h2 class="h5" id="add-voters" data-focus="#list">Import voters</h2>
                 <p class="small text-body-secondary">One voter per line: an identifier (student number, member ID or email), then optionally the name, email,
                     group<?= $election['weighted'] ? ' and weight' : '' ?>, separated by commas. Write a group as a path such as
                     <code>College of Science / Physics</code>; new groups are created for you.</p>
@@ -188,9 +195,11 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
             </form>
         <?php endif; ?>
 
-        <?php if ($canIssue && $counts['total'] > 0): ?>
+        <?php if ($canIssue && $counts['total'] > 0):
+            // "Issue voting codes" lands on email when it can be used, otherwise on the download.
+            $emailFirst = $canEmail && (int) $counts['with_email'] > 0; ?>
             <div class="card card-body shadow-sm mb-4">
-                <h2 class="h5" id="codes">Email codes</h2>
+                <h2 class="h5"<?= $emailFirst ? ' id="codes" data-focus="#email-codes-button"' : ' id="email-codes"' ?>>Email codes</h2>
                 <?php if (!$canEmail): ?>
                     <p class="small text-body-secondary mb-0">Email is not set up on this server.</p>
                 <?php elseif ((int) $counts['with_email'] === 0): ?>
@@ -200,7 +209,7 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                     <?php if ($counts['to_email'] > 0): ?>
                         <form method="post" action="<?= $url('/email') ?>">
                             <?= Csrf::field() ?>
-                            <button class="btn btn-primary" type="submit">Email <?= min(50, (int) $counts['to_email']) ?> code(s)</button>
+                            <button class="btn btn-primary" id="email-codes-button" type="submit">Email <?= min(50, (int) $counts['to_email']) ?> code(s)</button>
                         </form>
                         <p class="small text-body-secondary mt-2 mb-0"><?= (int) $counts['to_email'] ?> not yet emailed. They are sent 50 at a time.</p>
                     <?php else: ?>
@@ -218,21 +227,21 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
             </div>
 
             <div class="card card-body shadow-sm mb-4">
-                <h2 class="h5" id="download-codes">Download codes</h2>
+                <h2 class="h5"<?= $emailFirst ? ' id="download-codes"' : ' id="codes" data-focus="#download-codes-button"' ?>>Download codes</h2>
                 <p class="small">Codes download as a CSV file and cannot be shown again. Voters sign in with their voter ID and code together. Give each code only to its voter and delete the file afterwards.</p>
 
                 <?php if ($counts['without_code'] > 0): ?>
-                    <form method="post" action="<?= $url('/codes') ?>">
+                    <form method="post" action="<?= $url('/codes') ?>" data-reload-after="2500">
                         <?= Csrf::field() ?>
-                        <button class="btn btn-primary" type="submit">Generate and download <?= (int) $counts['without_code'] ?> code(s)</button>
+                        <button class="btn btn-primary" id="download-codes-button" type="submit">Generate and download <?= (int) $counts['without_code'] ?> code(s)</button>
                     </form>
-                    <p class="small text-body-secondary mt-2">Reload this page after the download to update the list.</p>
+                    <p class="small text-body-secondary mt-2">The page refreshes by itself after the download.</p>
                 <?php endif; ?>
 
                 <?php if ($issued > 0): ?>
                     <details class="confirm">
                         <summary>Lost the file? Replace all codes</summary>
-                        <form method="post" action="<?= $url('/codes') ?>">
+                        <form method="post" action="<?= $url('/codes') ?>" data-reload-after="2500">
                             <?= Csrf::field() ?>
                             <input type="hidden" name="replace" value="1">
                             <p class="small text-body">Every code already handed out to someone who has not voted will stop working.</p>

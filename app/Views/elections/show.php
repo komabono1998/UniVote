@@ -11,6 +11,23 @@ $url = fn (string $path = ''): string => View::e(View::url("elections/{$election
 $when = fn (?string $value): string => $value === null ? 'not set' : date('M j, Y g:i A', strtotime($value));
 $percent = (int) $turnout['total'] === 0 ? 0 : round($turnout['voted'] * 100 / $turnout['total']);
 $photo = fn (array $candidate, string $size = ''): string => View::partial('elections/_photo', ['candidate' => $candidate, 'size' => $size]);
+$openAdd = (int) ($_GET['add'] ?? 0); // the position whose "Add a candidate" form should be open and ready
+
+// Each thing that stops the election from opening, with where to fix it.
+$fix = function (string $blocker) use ($positions, $url): ?string {
+    foreach ($positions as $position) {
+        if (str_contains($blocker, '"' . $position['title'] . '"')) {
+            return $url("?add={$position['id']}#position-{$position['id']}");
+        }
+    }
+
+    return match (true) {
+        str_contains($blocker, 'position')  => $url('#ballot'),
+        str_contains($blocker, 'voters')    => $url('/voters#add-voters'),
+        str_contains($blocker, 'end time')  => $url('/edit'),
+        default                             => null,
+    };
+};
 ?>
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
@@ -80,13 +97,19 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
     <div class="col-lg-4 order-lg-2">
         <div class="card shadow-sm">
             <div class="card-body">
-                <h2 class="h5" id="voting">Voting</h2>
+                <h2 class="h5" id="voting" data-focus="#open-election">Voting</h2>
                 <?php if ($election['status'] === 'draft'): ?>
                     <?php if ($blockers !== []): ?>
                         <p class="mb-2">Before this election can open:</p>
                         <ul class="mb-0">
                             <?php foreach ($blockers as $blocker): ?>
-                                <li><?= View::e($blocker) ?></li>
+                                <li>
+                                    <?php if (($link = $fix($blocker)) !== null): ?>
+                                        <a href="<?= $link ?>"><?= View::e($blocker) ?></a>
+                                    <?php else: ?>
+                                        <?= View::e($blocker) ?>
+                                    <?php endif; ?>
+                                </li>
                             <?php endforeach; ?>
                         </ul>
                     <?php else: ?>
@@ -97,7 +120,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
                         <?php if ($control): ?>
                             <form method="post" action="<?= $url('/open') ?>">
                                 <?= Csrf::field() ?>
-                                <button class="btn btn-success w-100" type="submit">Open election</button>
+                                <button class="btn btn-success w-100 btn-lg" id="open-election" type="submit">Open election</button>
                             </form>
                         <?php else: ?>
                             <p class="text-body-secondary mb-0">A returning officer or administrator opens it.</p>
@@ -141,7 +164,7 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
     </div>
 
     <div class="col-lg-8 order-lg-1">
-        <h2 class="h5 mb-3" id="ballot">Positions and candidates</h2>
+        <h2 class="h5 mb-3" id="ballot" data-focus="#new-position">Positions and candidates</h2>
         <?php if ($positions === []): ?>
             <p class="text-body-secondary">No positions yet.</p>
         <?php endif; ?>
@@ -239,7 +262,8 @@ $photo = fn (array $candidate, string $size = ''): string => View::partial('elec
 
                 <?php if ($draft && $position['kind'] !== 'motion'): ?>
                     <div class="card-body border-top">
-                        <details class="confirm">
+                        <?php $open = $openAdd === (int) $position['id'] || ($openAdd === 0 && $position['candidates'] === []); ?>
+                        <details class="confirm"<?= $open ? ' open' : '' ?><?= $openAdd === (int) $position['id'] ? ' data-autofocus' : '' ?>>
                             <summary>+ Add a candidate</summary>
                             <form method="post" action="<?= $url($path . '/candidates') ?>" enctype="multipart/form-data">
                                 <?= Csrf::field() ?>

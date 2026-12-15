@@ -34,7 +34,7 @@ final class BallotSetupController extends Controller
         });
 
         $this->audit($user, 'position.created', "election {$election['id']}, position {$positionId}");
-        $this->back($election, 'Position added.', $positionId);
+        $this->back($election, $kind === 'motion' ? 'Motion added, with Yes and No.' : 'Position added. Now add its candidates.', $positionId, false, $kind !== 'motion');
     }
 
     public function updatePosition(string $id, string $positionId): void
@@ -78,7 +78,7 @@ final class BallotSetupController extends Controller
         $candidateId = $this->pdo()->lastInsertId();
 
         $this->audit($user, 'candidate.created', "election {$election['id']}, candidate {$candidateId}");
-        $this->back($election, 'Candidate added.', $position['id']);
+        $this->back($election, 'Candidate added. Add another, or move on.', $position['id'], false, true);
     }
 
     public function updateCandidate(string $id, string $positionId, string $candidateId): void
@@ -215,9 +215,10 @@ final class BallotSetupController extends Controller
         return $value;
     }
 
-    private function back(array $election, string $message, int|string|null $positionId = null, bool $isError = false): never
+    /** Back to the election page at the position. $openAdd opens that position's "Add a candidate" form, ready to type. */
+    private function back(array $election, string $message, int|string|null $positionId = null, bool $isError = false, bool $openAdd = false): never
     {
-        View::flash($message, $isError);
-        View::redirect("elections/{$election['id']}" . ($positionId ? "#position-{$positionId}" : ''));
+        View::flash($message, $isError, $isError ? null : $this->nextAction($election));
+        View::redirect("elections/{$election['id']}" . ($openAdd && $positionId ? "?add={$positionId}" : '') . ($positionId ? "#position-{$positionId}" : ''));
     }
 }

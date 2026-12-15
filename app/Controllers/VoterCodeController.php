@@ -134,7 +134,8 @@ final class VoterCodeController extends VoterBaseController
         View::flash(
             "{$sent} code(s) emailed." . ($failed ? " {$failed} failed; see storage/logs/app.log." : '')
             . ($left ? " {$left} still to send." : ''),
-            $failed > 0
+            $failed > 0,
+            $failed > 0 ? null : $this->nextAction($election)
         );
         $this->back($election);
     }
