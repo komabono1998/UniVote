@@ -21,7 +21,12 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">Voters</h1>
-    <a class="btn btn-outline-secondary btn-sm" href="<?= View::e(View::url("elections/{$election['id']}/groups")) ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a>
+    <div class="d-flex flex-wrap gap-2">
+        <?php if ($counts['total'] > 0): ?>
+            <a class="btn btn-outline-secondary btn-sm" href="<?= $url('/export') ?>" download>Download register (CSV)</a>
+        <?php endif; ?>
+        <a class="btn btn-outline-secondary btn-sm" href="<?= View::e(View::url("elections/{$election['id']}/groups")) ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a>
+    </div>
 </div>
 
 <?php if (!empty($next)): ?>
@@ -156,6 +161,13 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                 <p class="small text-body-secondary">One voter per line: an identifier (student number, member ID or email), then optionally the name, email,
                     group<?= $election['weighted'] ? ' and weight' : '' ?>, separated by commas. Write a group as a path such as
                     <code>College of Science / Physics</code>; new groups are created for you.</p>
+                <div class="register-files small mb-3">
+                    <a href="<?= $url('/template') ?>" download>⬇ Download the CSV template</a>
+                    <?php if ($counts['total'] > 0): ?>
+                        <br><a href="<?= $url('/export') ?>" download>⬇ Download this register to edit</a>
+                        <span class="text-body-secondary d-block">Uploading it again updates voters with the same identifier; empty cells keep what is there.</span>
+                    <?php endif; ?>
+                </div>
 
                 <?php foreach (array_slice($errors, 0, 5) as $error): ?>
                     <div class="alert alert-danger py-2 small mb-2" role="alert"><?= View::e($error) ?></div>
@@ -169,10 +181,10 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                     <textarea class="form-control font-monospace small" id="list" name="list" rows="5" placeholder="2024-0001, Alex Cruz, alex@example.com<?= $groups !== [] || $election['type'] !== 'general' ? ', ' . View::e(implode(' / ', array_slice(\App\Core\VoterGroups::labels($election), 0, 2))) : '' ?><?= $election['weighted'] ? ', 10' : '' ?>"><?= View::e($pasted) ?></textarea>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small" for="file">Or choose a CSV file (used instead of the box above)</label>
+                    <label class="form-label small" for="file">Or upload a CSV file, such as the filled-in template (used instead of the box above)</label>
                     <input class="form-control form-control-sm" id="file" name="file" type="file" accept=".csv,.txt,text/csv,text/plain">
                 </div>
-                <div><button class="btn btn-primary" type="submit">Add voters</button></div>
+                <div><button class="btn btn-primary" type="submit">Add or update voters</button></div>
             </form>
 
             <form class="card card-body shadow-sm mb-4" method="post" action="<?= $url('/add') ?>">
