@@ -57,9 +57,13 @@ final class View
     }
 
     /** Show a message on the next page. */
-    public static function flash(string $message, bool $isError = false): void
+    /**
+     * A message for the next page. $next is an optional button that leads on: [label, path],
+     * such as ['Import voters', 'elections/4/voters#add-voters'].
+     */
+    public static function flash(string $message, bool $isError = false, ?array $next = null): void
     {
-        $_SESSION['flash'] = ['message' => $message, 'error' => $isError];
+        $_SESSION['flash'] = ['message' => $message, 'error' => $isError, 'next' => $next];
     }
 
     /** A coloured badge for an election or organisation status. */

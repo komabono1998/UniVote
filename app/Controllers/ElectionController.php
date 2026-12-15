@@ -68,7 +68,8 @@ final class ElectionController extends Controller
         $this->audit($user, 'election.created', "election {$id}");
         View::flash($suggested === []
             ? 'Election created. Now add its positions and candidates.'
-            : 'Election created with ' . count($suggested) . ' suggested positions. Rename or delete any of them, then add candidates.');
+            : 'Election created with ' . count($suggested) . ' suggested positions. Rename or delete any of them, then add candidates.',
+            false, $this->nextAction(['id' => $id]));
         View::redirect("elections/{$id}");
     }
 
@@ -108,12 +109,12 @@ final class ElectionController extends Controller
         $blockers = Election::blockers($this->pdo(), $election);
 
         if ($blockers !== []) {
-            View::flash($blockers[0], true);
+            View::flash($blockers[0], true, $this->nextAction($election));
         } else {
             $this->pdo()->prepare("UPDATE elections SET status = 'open' WHERE id = ? AND status = 'draft'")
                 ->execute([$election['id']]);
             $this->audit($user, 'election.opened', "election {$election['id']}");
-            View::flash('The election is open.');
+            View::flash('The election is open. Share this address with voters: ' . rtrim($this->config['app_url'], '/') . '/vote', false, $this->nextAction($election));
         }
 
         View::redirect("elections/{$election['id']}");
@@ -142,7 +143,7 @@ final class ElectionController extends Controller
         }
 
         $this->audit($user, 'election.closed', "election {$election['id']}");
-        View::flash('The election is closed.');
+        View::flash('The election is closed and the votes are counted.', false, ['View the results', "elections/{$election['id']}/results"]);
         View::redirect("elections/{$election['id']}");
     }
 
@@ -177,7 +178,7 @@ final class ElectionController extends Controller
             ->execute([...$this->columns($data), $data['type'], $election['id']]);
 
         $this->audit($user, 'election.updated', "election {$election['id']}");
-        View::flash('Election saved.');
+        View::flash('Election saved.', false, $this->nextAction($election));
         View::redirect("elections/{$election['id']}");
     }
 
@@ -206,7 +207,7 @@ final class ElectionController extends Controller
         }
 
         $this->audit($user, $action, "election {$election['id']}");
-        View::flash($message);
+        View::flash($message, false, $this->nextAction($election));
         View::redirect("elections/{$election['id']}");
     }
 

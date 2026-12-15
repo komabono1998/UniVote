@@ -78,7 +78,7 @@ final class VoterController extends VoterBaseController
         $this->audit($user, 'voters.imported', "election {$election['id']}: {$added} added");
         View::flash("{$added} voter(s) added."
             . ($updated ? " {$updated} already on the list were updated." : '')
-            . ($skipped ? " {$skipped} already on the list." : ''));
+            . ($skipped ? " {$skipped} already on the list." : ''), false, $this->nextAction($election));
         $this->back($election);
     }
 
@@ -108,7 +108,7 @@ final class VoterController extends VoterBaseController
 
         $voterId = $this->pdo()->lastInsertId();
         $this->audit($user, 'voter.added', "election {$election['id']}, voter {$voterId}");
-        View::flash('Voter added.');
+        View::flash('Voter added.', false, $this->nextAction($election));
         $this->back($election);
     }
 
@@ -289,6 +289,7 @@ final class VoterController extends VoterBaseController
             'errors'   => $errors,
             'pasted'   => $pasted,
             'canEmail' => Mailer::isConfigured($this->config['mail']),
+            'next'     => $election['status'] === 'draft' ? $this->nextAction($election) : null,
         ], $status);
     }
 }

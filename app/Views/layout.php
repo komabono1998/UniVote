@@ -65,7 +65,13 @@ $link = function (string $path, string $label): string {
 
     <main class="container py-4 py-md-5">
         <?php if (isset($_SESSION['flash'])): ?>
-            <div class="alert alert-<?= $_SESSION['flash']['error'] ? 'danger' : 'success' ?>" role="status"><?= View::e($_SESSION['flash']['message']) ?></div>
+            <?php $next = $_SESSION['flash']['next'] ?? null; ?>
+            <div class="alert alert-<?= $_SESSION['flash']['error'] ? 'danger' : 'success' ?> d-flex flex-wrap align-items-center justify-content-between gap-2 flash" role="status">
+                <span><?= View::e($_SESSION['flash']['message']) ?></span>
+                <?php if ($next !== null): ?>
+                    <a class="btn btn-sm btn-success fw-semibold flash-next" href="<?= View::e(View::url($next[1])) ?>"><?= View::e($next[0]) ?> →</a>
+                <?php endif; ?>
+            </div>
             <?php unset($_SESSION['flash']); ?>
         <?php endif; ?>
         <?= $content ?>
@@ -75,5 +81,6 @@ $link = function (string $path, string $label): string {
         <?= View::e(View::$appName) ?> · Secret ballots, kept apart from voter details
     </footer>
     <script src="<?= $asset('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+    <script src="<?= $asset('app.js') ?>"></script>
 </body>
 </html>

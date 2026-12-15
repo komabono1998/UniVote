@@ -33,6 +33,13 @@ $example = [
     <a class="btn btn-outline-secondary btn-sm" href="<?= $url('/voters') ?>">Voters</a>
 </div>
 
+<?php if (!empty($next)): ?>
+    <div class="next-bar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <span><strong>What's next for this election:</strong> <?= View::e(preg_replace('/^Next: /', '', $next[0])) ?></span>
+        <a class="btn btn-primary btn-sm" href="<?= View::e(View::url($next[1])) ?>"><?= View::e($next[0]) ?> →</a>
+    </div>
+<?php endif; ?>
+
 <div class="row g-4">
     <div class="col-lg-7">
         <div class="card border-0 shadow-sm">

@@ -86,6 +86,42 @@ abstract class Controller
      * @param callable(): T $work
      * @return T
      */
+    /**
+     * A button for whatever comes next with this election, for View::flash(): [label, path], or null when
+     * nothing is left to do. Reads the election again, so it reflects the change just made.
+     */
+    protected function nextAction(array $election): ?array
+    {
+        $stmt = $this->pdo()->prepare('SELECT e.*, o.timezone FROM elections e JOIN organizations o ON o.id = e.organization_id WHERE e.id = ?');
+        $stmt->execute([$election['id']]);
+        $election = $stmt->fetch();
+        $base = "elections/{$election['id']}";
+        $next = \App\Core\Election::nextStep(\App\Core\Election::steps($election, \App\Core\Election::counts($this->pdo(), (int) $election['id'])));
+
+        if (($next['key'] ?? null) === 'ballot') {
+            // Straight to the first position that still needs candidates, with its form open.
+            $stmt = $this->pdo()->prepare(
+                'SELECT p.id, p.title FROM positions p WHERE p.election_id = ?
+                 AND NOT EXISTS (SELECT 1 FROM candidates c WHERE c.position_id = p.id) ORDER BY p.sort_order, p.id LIMIT 1'
+            );
+            $stmt->execute([$election['id']]);
+            $empty = $stmt->fetch();
+
+            return $empty
+                ? ["Next: candidates for {$empty['title']}", "{$base}?add={$empty['id']}#position-{$empty['id']}"]
+                : ['Next: add a position', "{$base}#ballot"];
+        }
+
+        return match ($next['key'] ?? null) {
+            'voters'  => ['Next: import voters', "{$base}/voters#add-voters"],
+            'codes'   => ['Next: issue voting codes', "{$base}/voters#codes"],
+            'open'    => ['Next: review and open voting', "{$base}#voting"],
+            'results' => $election['live_results'] ? ['Watch live results', "{$base}/results"] : ['Manage voting', "{$base}#voting"],
+            null      => ['View the results', "{$base}/results"],
+            default   => null,
+        };
+    }
+
     protected function transaction(callable $work): mixed
     {
         $pdo = $this->pdo();

@@ -31,6 +31,7 @@ final class GroupController extends Controller
             'labels'    => VoterGroups::labels($election),
             'turnout'   => VoterGroups::turnout($this->pdo(), (int) $election['id'], $groups),
             'positions' => array_map('intval', $stmt->fetchAll(\PDO::FETCH_KEY_PAIR)),
+            'next'      => $election['status'] === 'draft' ? $this->nextAction($election) : null,
         ]);
     }
 
@@ -64,7 +65,9 @@ final class GroupController extends Controller
         $added = count(VoterGroups::all($this->pdo(), (int) $election['id'])) - $before;
 
         $this->audit($user, 'groups.added', "election {$election['id']}: {$added} added");
-        $this->back($election, $added === 0 ? 'Those groups already exist.' : "{$added} group(s) added.");
+        View::flash($added === 0 ? 'Those groups already exist.' : "{$added} group(s) added.", false,
+            ['Next: a position for each group', "elections/{$election['id']}/groups#per-title"]);
+        View::redirect("elections/{$election['id']}/groups");
     }
 
     public function labels(string $id): void
@@ -166,7 +169,7 @@ final class GroupController extends Controller
         });
 
         $this->audit($user, 'positions.created_per_group', "election {$election['id']}: {$added} added");
-        View::flash("{$added} position(s) added, one for each group. Now add their candidates.");
+        View::flash("{$added} position(s) added, one for each group.", false, $this->nextAction($election));
         View::redirect("elections/{$election['id']}#ballot");
     }
 
