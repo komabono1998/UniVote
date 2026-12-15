@@ -26,20 +26,21 @@ final class VoterList
         $errors = [];
 
         foreach (preg_split('/\r\n|\r|\n/', $text) as $index => $line) {
-            if (trim($line) === '') {
-                continue;
+            if (trim($line) === '' || str_starts_with(ltrim($line, " \t\""), '#')) {
+                continue; // blank, or a note such as the template's instructions
             }
 
             // Cells copied straight from a spreadsheet are separated by tabs.
             $cells = str_getcsv($line, str_contains($line, "\t") ? "\t" : ',', '"', '');
-            $identifier = trim((string) ($cells[0] ?? ''));
-            $name = trim((string) ($cells[1] ?? ''));
-            $email = trim((string) ($cells[2] ?? ''));
-            $group = trim((string) ($cells[3] ?? ''));
-            $weight = trim((string) ($cells[4] ?? ''));
+            // A downloaded register marks values that look like formulas with a leading ' (see safeCell).
+            $cell = fn (int $i): string => (string) preg_replace("/^'(?=[=+\\-@])/", '', trim((string) ($cells[$i] ?? '')));
+            [$identifier, $name, $email, $group, $weight] = [$cell(0), $cell(1), strtolower($cell(2)), $cell(3), $cell(4)];
 
-            if ($index === 0 && strtolower($identifier) === 'identifier') {
-                continue; // header row
+            if (strtolower($identifier) === 'identifier') {
+                continue; // the header row
+            }
+            if ($identifier === '' && implode('', array_map('trim', $cells)) === '') {
+                continue; // a row of empty cells, as Excel leaves at the end
             }
 
             $number = $index + 1;

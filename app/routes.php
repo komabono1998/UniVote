@@ -116,6 +116,8 @@ return function (Router $router, array $config): void {
     $router->get('/elections/{id}/voters', [$voters, 'index']);
     $router->post('/elections/{id}/voters', [$voters, 'import']);
     $router->post('/elections/{id}/voters/add', [$voters, 'add']);
+    $router->get('/elections/{id}/voters/template', [$voters, 'template']);
+    $router->get('/elections/{id}/voters/export', [$voters, 'export']);
     $router->post('/elections/{id}/voters/delete-all', [$voters, 'deleteAll']);
     $router->get('/elections/{id}/voters/{voterId}/edit', [$voters, 'edit']);
     $router->post('/elections/{id}/voters/{voterId}/delete', [$voters, 'delete']);

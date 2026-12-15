@@ -55,10 +55,14 @@ final class VoterController extends VoterBaseController
         }
 
         $pdo = $this->pdo();
-        // A voter already on the list gets a missing email, and a new group or weight when one is given.
+        // A voter already on the list (same identifier) is updated from the file: each detail that is
+        // filled in replaces the old one, and an empty cell keeps it. A new address has not been sent
+        // the current code, so it can be emailed again (set before email changes: MariaDB goes left to right).
         $insert = $pdo->prepare(
             'INSERT INTO voters (election_id, identifier, name, email, group_id, weight) VALUES (?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE email = COALESCE(email, VALUES(email)),
+             ON DUPLICATE KEY UPDATE name = COALESCE(VALUES(name), name),
+                 code_emailed = IF(VALUES(email) IS NULL OR email <=> VALUES(email), code_emailed, 0),
+                 email = COALESCE(VALUES(email), email),
                  group_id = COALESCE(VALUES(group_id), group_id), weight = IF(? IS NULL, weight, VALUES(weight))'
         );
         $added = 0;
@@ -75,11 +79,66 @@ final class VoterController extends VoterBaseController
         });
 
         $skipped = count($rows) - $added - $updated;
-        $this->audit($user, 'voters.imported', "election {$election['id']}: {$added} added");
+        $this->audit($user, 'voters.imported', "election {$election['id']}: {$added} added, {$updated} updated");
         View::flash("{$added} voter(s) added."
             . ($updated ? " {$updated} already on the list were updated." : '')
-            . ($skipped ? " {$skipped} already on the list." : ''), false, $this->nextAction($election));
+            . ($skipped ? " {$skipped} already on the list had no changes." : ''), false, $this->nextAction($election));
         $this->back($election);
+    }
+
+    /** A blank register to fill in, in the same columns the import reads. */
+    public function template(string $id): void
+    {
+        [, $election] = $this->election($id, 'voters.view');
+        $labels = VoterGroups::labels($election);
+        $weighted = (bool) $election['weighted'];
+
+        $this->sendCsv($election, 'voter-register-template', [
+            ['# Voter register for "' . $election['title'] . '". One voter per row; only the identifier is required.'],
+            ['# Group: write the path from the top, such as "' . implode(' / ', array_slice($labels, 0, 2) ?: ['Group']) . '"; new groups are created for you.'
+                . ($weighted ? ' Weight: shares or units (a whole number).' : '')],
+            ['# Rows starting with # are ignored. Save as CSV and upload it on the Voters page.'],
+            $this->columns($election),
+        ]);
+    }
+
+    /** The register as it stands, in the template's columns: edit it and upload it again to update the list. */
+    public function export(string $id): void
+    {
+        [, $election] = $this->election($id, 'voters.view');
+        $groups = VoterGroups::all($this->pdo(), (int) $election['id']);
+        $stmt = $this->pdo()->prepare('SELECT identifier, name, email, group_id, weight FROM voters WHERE election_id = ? ORDER BY identifier');
+        $stmt->execute([$election['id']]);
+
+        $rows = [$this->columns($election)];
+        foreach ($stmt->fetchAll() as $voter) {
+            $row = [$voter['identifier'], (string) $voter['name'], (string) $voter['email'], $groups[(int) $voter['group_id']]['path'] ?? ''];
+            if ($election['weighted']) {
+                $row[] = (string) $voter['weight'];
+            }
+            $rows[] = array_map([VoterList::class, 'safeCell'], $row);
+        }
+        $this->sendCsv($election, 'voter-register', $rows);
+    }
+
+    /** @return list<string> */
+    private function columns(array $election): array
+    {
+        return $election['weighted'] ? ['identifier', 'name', 'email', 'group', 'weight'] : ['identifier', 'name', 'email', 'group'];
+    }
+
+    /** @param list<list<string>> $rows */
+    private function sendCsv(array $election, string $prefix, array $rows): void
+    {
+        $file = $prefix . '-' . trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($election['title'])), '-') . "-{$election['id']}.csv";
+        header('Cache-Control: no-store');
+        header('Content-Type: text/csv; charset=utf-8');
+        header("Content-Disposition: attachment; filename=\"{$file}\"");
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF"); // so Excel reads names with accents correctly
+        foreach ($rows as $row) {
+            fputcsv($out, $row, ',', '"', '');
+        }
     }
 
     /** Adds one voter to a draft election's list. */
