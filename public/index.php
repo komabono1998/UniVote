@@ -78,7 +78,19 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'POST' && !Csrf::isValid($_POST['_token'] ?? null)) {
-        View::render('error', ['title' => 'Page expired', 'message' => 'Reload the page and try again.'], 403);
+        // Usually a form left open past the session's lifetime. A browser says which page the form was on,
+        // so send it back there, fresh, rather than to a dead end. Nothing from the form is used.
+        $from = parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''));
+        $path = $from['path'] ?? '';
+        $sameSite = ($from['host'] ?? null) === parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)
+            && in_array($from['scheme'] ?? '', ['http', 'https'], true);
+        // One leading slash only: "//elsewhere" would send the browser to another site.
+        if ($sameSite && preg_match('#^/(?![/\\\\])#', $path) && !str_contains($path, '\\')) {
+            View::flash('This page had expired, so nothing was sent. Please try again.', true);
+            header('Location: ' . $path . (isset($from['query']) ? "?{$from['query']}" : ''), true, 303);
+            exit;
+        }
+        View::render('error', ['title' => 'Page expired', 'message' => 'Go back, reload the page and try again.'], 403);
         exit;
     }
 
