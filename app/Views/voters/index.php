@@ -8,7 +8,7 @@ $manage = Role::allows('elections.manage');
 $draft = $manage && $election['status'] === 'draft';           // list can be changed
 $canIssue = $manage && $election['status'] !== 'closed';      // codes can be issued and details fixed
 $url = fn (string $path = ''): string => View::e(View::url("elections/{$election['id']}/voters{$path}"));
-$pageUrl = fn (int $n): string => $url() . '?' . View::e(http_build_query(array_filter(['q' => $search, 'page' => $n])));
+$pageUrl = fn (int $n): string => $url() . '?' . View::e(http_build_query(array_filter(['q' => $search, 'group' => $groupFilter, 'page' => $n])));
 $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
 ?>
 <nav aria-label="breadcrumb">
@@ -19,7 +19,10 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
     </ol>
 </nav>
 
-<h1 class="h3 mb-3">Voters</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Voters</h1>
+    <a class="btn btn-outline-secondary btn-sm" href="<?= View::e(View::url("elections/{$election['id']}/groups")) ?>">Voter groups<?= $groups !== [] ? ' (' . count($groups) . ')' : '' ?></a>
+</div>
 
 <div class="row g-3 mb-4">
     <?php foreach ([['On the list', $counts['total']], ['Without a code', $counts['without_code']], ['Voted', $counts['voted']]] as [$label, $number]): ?>
@@ -39,8 +42,16 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
             <div class="input-group">
                 <input class="form-control" name="q" type="search" maxlength="190" value="<?= View::e($search) ?>"
                        placeholder="Search by identifier, name or email" aria-label="Search voters">
+                <?php if ($groups !== []): ?>
+                    <select class="form-select flex-grow-0 w-auto" name="group" aria-label="Only this group">
+                        <option value="">All groups</option>
+                        <?php foreach ($groups as $g): ?>
+                            <option value="<?= $g['id'] ?>"<?= $g['id'] === $groupFilter ? ' selected' : '' ?>><?= View::e(str_repeat('— ', $g['level'] - 1) . $g['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php endif; ?>
                 <button class="btn btn-outline-secondary" type="submit">Search</button>
-                <?php if ($search !== ''): ?><a class="btn btn-outline-secondary" href="<?= $url() ?>">Clear</a><?php endif; ?>
+                <?php if ($search !== '' || $groupFilter): ?><a class="btn btn-outline-secondary" href="<?= $url() ?>">Clear</a><?php endif; ?>
             </div>
         </form>
         <?php if ($search !== ''): ?>
@@ -65,6 +76,10 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                                     <td>
                                         <?= View::e($voter['name']) ?>
                                         <div class="small text-body-secondary break"><?= View::e($voter['email']) ?></div>
+                                        <?php if ($voter['group_id'] !== null && isset($groups[$voter['group_id']])): ?>
+                                            <div class="small"><span class="badge text-bg-light border fw-normal break"><?= View::e($groups[$voter['group_id']]['path']) ?></span></div>
+                                        <?php endif; ?>
+                                        <?php if ($election['weighted']): ?><div class="small text-body-secondary">Weight <?= number_format((int) $voter['weight']) ?></div><?php endif; ?>
                                     </td>
                                     <td><span class="badge rounded-pill text-bg-<?= $statusColour ?> bg-opacity-75"><?= $statusLabel ?></span></td>
                                     <td>
@@ -131,7 +146,9 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
             <form class="card card-body shadow-sm mb-4" method="post" action="<?= $url() ?>" enctype="multipart/form-data">
                 <?= Csrf::field() ?>
                 <h2 class="h5" id="add-voters">Import voters</h2>
-                <p class="small text-body-secondary">One voter per line: an identifier (student number, member ID or email), then optionally the name and email, separated by commas.</p>
+                <p class="small text-body-secondary">One voter per line: an identifier (student number, member ID or email), then optionally the name, email,
+                    group<?= $election['weighted'] ? ' and weight' : '' ?>, separated by commas. Write a group as a path such as
+                    <code>College of Science / Physics</code>; new groups are created for you.</p>
 
                 <?php foreach (array_slice($errors, 0, 5) as $error): ?>
                     <div class="alert alert-danger py-2 small mb-2" role="alert"><?= View::e($error) ?></div>
@@ -142,7 +159,7 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
 
                 <div class="mb-3">
                     <label class="form-label small" for="list">Type or paste the list</label>
-                    <textarea class="form-control font-monospace small" id="list" name="list" rows="5" placeholder="2024-0001, Alex Cruz, alex@example.com"><?= View::e($pasted) ?></textarea>
+                    <textarea class="form-control font-monospace small" id="list" name="list" rows="5" placeholder="2024-0001, Alex Cruz, alex@example.com<?= $groups !== [] || $election['type'] !== 'general' ? ', ' . View::e(implode(' / ', array_slice(\App\Core\VoterGroups::labels($election), 0, 2))) : '' ?><?= $election['weighted'] ? ', 10' : '' ?>"><?= View::e($pasted) ?></textarea>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small" for="file">Or choose a CSV file (used instead of the box above)</label>
@@ -166,7 +183,8 @@ $issued = $counts['total'] - $counts['without_code'] - $counts['voted'];
                     <label class="form-label small mb-1" for="one-email">Email <span class="text-body-secondary">(optional)</span></label>
                     <input class="form-control form-control-sm" id="one-email" name="email" type="email" maxlength="190">
                 </div>
-                <div><button class="btn btn-outline-primary btn-sm" type="submit">Add voter</button></div>
+                <?= View::partial('voters/_group_fields', ['groups' => $groups, 'election' => $election, 'prefix' => 'one-', 'group' => null, 'weight' => '1', 'size' => ' form-select-sm form-control-sm']) ?>
+                <div class="mt-3"><button class="btn btn-outline-primary btn-sm" type="submit">Add voter</button></div>
             </form>
         <?php endif; ?>
 

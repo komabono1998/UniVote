@@ -7,6 +7,7 @@ use App\Controllers\AuthController;
 use App\Controllers\BallotSetupController;
 use App\Controllers\DashboardController;
 use App\Controllers\ElectionController;
+use App\Controllers\GroupController;
 use App\Controllers\HomeController;
 use App\Controllers\PasswordResetController;
 use App\Controllers\PhotoController;
@@ -94,6 +95,14 @@ return function (Router $router, array $config): void {
     $router->post('/vote/cast', [$vote, 'cast']);
     $router->get('/vote/done', [$vote, 'done']);
     $router->post('/vote/leave', [$vote, 'leave']);
+
+    $groups = new GroupController($config);
+    $router->get('/elections/{id}/groups', [$groups, 'index']);
+    $router->post('/elections/{id}/groups', [$groups, 'add']);
+    $router->post('/elections/{id}/groups/labels', [$groups, 'labels']);
+    $router->post('/elections/{id}/groups/positions', [$groups, 'positions']);
+    $router->post('/elections/{id}/groups/{groupId}', [$groups, 'rename']);
+    $router->post('/elections/{id}/groups/{groupId}/delete', [$groups, 'delete']);
 
     $voters = new VoterController($config);
     $router->get('/elections/{id}/voters', [$voters, 'index']);

@@ -30,6 +30,15 @@ $back = View::e(View::url("elections/{$election['id']}/voters"));
             <input class="form-control" id="email" name="email" type="email" maxlength="190" value="<?= View::e($old['email']) ?>" aria-describedby="email-help">
             <div class="form-text" id="email-help">After fixing an address, use “Email code” on the voter list to send them a new code.</div>
         </div>
+        <?php if ($draft): ?>
+            <?= View::partial('voters/_group_fields', ['groups' => $groups, 'election' => $election, 'prefix' => 'edit-', 'group' => $old['group_id'] ?? $voter['group_id'], 'weight' => $old['weight'] ?? $voter['weight']]) ?>
+        <?php elseif ($voter['group_id'] !== null || $election['weighted']): ?>
+            <p class="small text-body-secondary">
+                <?php if ($voter['group_id'] !== null && isset($groups[$voter['group_id']])): ?>Group: <?= View::e($groups[$voter['group_id']]['path']) ?>. <?php endif; ?>
+                <?php if ($election['weighted']): ?>Weight: <?= number_format((int) $voter['weight']) ?>. <?php endif; ?>
+                These cannot change once voting has opened.
+            </p>
+        <?php endif; ?>
         <div class="d-flex gap-2">
             <button class="btn btn-primary" type="submit">Save</button>
             <a class="btn btn-outline-secondary" href="<?= $back ?>">Cancel</a>

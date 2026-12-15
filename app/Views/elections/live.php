@@ -28,7 +28,7 @@ $url = fn (string $path = ''): string => View::e(View::url("elections/{$election
 </div>
 
 <div id="live-results" data-source="<?= $url('/results?part=live') ?>" data-final="<?= $url('/results') ?>">
-    <?= View::partial('elections/_live', compact('election', 'state', 'every', 'results', 'counted', 'ballots', 'next', 'voters', 'voted')) ?>
+    <?= View::partial('elections/_live', compact('election', 'state', 'every', 'results', 'counted', 'ballots', 'next', 'voters', 'voted', 'quorum', 'groups', 'labels', 'turnout')) ?>
 </div>
 
 <script src="<?= View::e(View::url('assets/live.js')) ?>"></script>

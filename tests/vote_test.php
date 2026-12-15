@@ -135,7 +135,7 @@ try {
     check('turnout is shown to the organizer', str_contains($owner($path)['body'], '2 of 4'));
     $r = $owner("{$path}/results");
     check('while open, only a live count is shown, and none before 10 ballots', $r['status'] === 200
-        && str_contains($r['body'], 'Live results') && str_contains($r['body'], 'appears after the first 10 ballots') && !str_contains($r['body'], 'Most votes'));
+        && str_contains($r['body'], 'Live results') && str_contains($r['body'], 'appears after the first 10 ballots') && !str_contains($r['body'], 'Winning') && !str_contains($r['body'], 'Elected'));
     check('no results file while open', $owner("{$path}/results.csv")['status'] === 409);
     $post("{$path}/close");
     check('election closes', $status() === 'closed');
@@ -148,7 +148,7 @@ try {
     // Two ballots so far, both for Alex, both abstaining for Secretary.
     $csv = fn (): string => $owner("{$path}/results.csv")['body'];
     $r = $owner("{$path}/results");
-    check('results show after close', $r['status'] === 200 && str_contains($r['body'], '2 of 4') && str_contains($r['body'], 'Most votes'));
+    check('results show after close', $r['status'] === 200 && str_contains($r['body'], '2 of 4') && str_contains($r['body'], 'Elected'));
     $body = $csv();
     check('results CSV has the right counts', str_contains($body, 'President,Alex,2') && str_contains($body, 'President,Sam,0')
         && str_contains($body, 'President,Abstain,0') && str_contains($body, 'Secretary,Jamie,0') && str_contains($body, 'Secretary,Abstain,2'));
@@ -163,7 +163,7 @@ try {
     }
     $r = $owner("{$path}/results");
     check('extra ballots raise a warning', str_contains($r['body'], 'Check these results'));
-    check('a tie is reported', substr_count($r['body'], 'Tied for most votes') === 2);
+    check('a tie is reported', substr_count($r['body'], 'Tied: needs a decision') === 2);
 
     $log = $owner('/audit');
     check('audit log lists organizer actions', $log['status'] === 200 && str_contains($log['body'], 'Election opened')

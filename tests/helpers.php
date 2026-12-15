@@ -136,7 +136,7 @@ function removeOrganization(PDO $pdo, string $email): void
     $stmt->execute([$email]);
     if ($organizationId = $stmt->fetchColumn()) {
         // Cast ballots block deletion on purpose, so tests remove them first.
-        foreach (['ballot_choices', 'ballots'] as $table) {
+        foreach (['ballot_choices', 'ballot_abstentions', 'ballots'] as $table) {
             $pdo->prepare("DELETE FROM {$table} WHERE election_id IN (SELECT id FROM elections WHERE organization_id = ?)")
                 ->execute([$organizationId]);
         }

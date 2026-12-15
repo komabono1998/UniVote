@@ -14,14 +14,20 @@ $photo = fn (array $candidate): string => View::partial('elections/_photo', ['ca
         <div class="card shadow-sm mb-4">
             <ul class="list-group list-group-flush">
                 <?php foreach ($positions as $positionId => $position): ?>
-                    <?php $chosen = $position['candidates'][$choices[$positionId]] ?? null; ?>
                     <li class="list-group-item py-3">
                         <div class="small text-body-secondary mb-1 break"><?= View::e($position['title']) ?></div>
-                        <div class="d-flex align-items-center gap-3">
-                            <?php if ($chosen !== null): ?><?= $photo($chosen) ?><?php endif; ?>
-                            <strong class="break"><?= View::e($chosen['name'] ?? 'Abstain') ?></strong>
-                        </div>
-                        <input type="hidden" name="choice[<?= (int) $positionId ?>]" value="<?= (int) $choices[$positionId] ?>">
+                        <?php if ($choices[$positionId] === []): ?>
+                            <strong>Abstain</strong>
+                            <input type="hidden" name="choice[<?= (int) $positionId ?>][]" value="0">
+                        <?php endif; ?>
+                        <?php foreach ($choices[$positionId] as $candidateId):
+                            $chosen = $position['candidates'][$candidateId]; ?>
+                            <div class="d-flex align-items-center gap-3 mb-1">
+                                <?php if ($position['kind'] !== 'motion'): ?><?= $photo($chosen) ?><?php endif; ?>
+                                <strong class="break"><?= View::e($chosen['name']) ?></strong>
+                            </div>
+                            <input type="hidden" name="choice[<?= (int) $positionId ?>][]" value="<?= (int) $candidateId ?>">
+                        <?php endforeach; ?>
                     </li>
                 <?php endforeach; ?>
             </ul>

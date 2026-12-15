@@ -6,7 +6,9 @@ namespace App\Controllers;
 
 use App\Core\CandidatePhoto;
 use App\Core\Election;
+use App\Core\ElectionTypes;
 use App\Core\View;
+use App\Core\VoterGroups;
 use DateTimeImmutable;
 
 final class ElectionController extends Controller
@@ -17,7 +19,21 @@ final class ElectionController extends Controller
     public function create(): void
     {
         $this->staff('elections.manage');
-        $this->form(null);
+        $type = (string) ($_GET['type'] ?? '');
+        if (!ElectionTypes::exists($type)) {
+            // First choose what kind of election it is; the form then starts with that type's defaults.
+            View::render('elections/types', ['title' => 'New election', 'types' => ElectionTypes::all()]);
+
+            return;
+        }
+        $defaults = ElectionTypes::get($type);
+        $this->form(null, [
+            'type'          => $type,
+            'live_results'  => '1',
+            'weighted'      => $defaults['weighted'] ? '1' : '0',
+            'quorum'        => (string) ($defaults['quorum'] ?? ''),
+            'add_suggested' => '1',
+        ]);
     }
 
     public function store(): void
@@ -31,13 +47,28 @@ final class ElectionController extends Controller
             return;
         }
 
-        $this->pdo()->prepare(
-            'INSERT INTO elections (organization_id, title, description, starts_at, ends_at, live_results) VALUES (?, ?, ?, ?, ?, ?)'
-        )->execute([$user['organization_id'], ...$this->columns($data)]);
-        $id = $this->pdo()->lastInsertId();
+        $pdo = $this->pdo();
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'INSERT INTO elections (organization_id, title, description, starts_at, ends_at, live_results, weighted, quorum_percent, type)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$user['organization_id'], ...$this->columns($data), $data['type']]);
+        $id = (int) $pdo->lastInsertId();
+
+        $suggested = $data['add_suggested'] === '1' ? ElectionTypes::get($data['type'])['positions'] : [];
+        $addPosition = $pdo->prepare('INSERT INTO positions (election_id, title, kind, description, seats, sort_order) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach ($suggested as $order => [$positionTitle, $kind, $seats, $text]) {
+            $addPosition->execute([$id, $positionTitle, $kind, $text, $seats, $order + 1]);
+            if ($kind === 'motion') {
+                Election::addMotionChoices($pdo, (int) $pdo->lastInsertId());
+            }
+        }
+        $pdo->commit();
 
         $this->audit($user, 'election.created', "election {$id}");
-        View::flash('Election created. Now add its positions and candidates.');
+        View::flash($suggested === []
+            ? 'Election created. Now add its positions and candidates.'
+            : 'Election created with ' . count($suggested) . ' suggested positions. Rename or delete any of them, then add candidates.');
         View::redirect("elections/{$id}");
     }
 
@@ -60,6 +91,8 @@ final class ElectionController extends Controller
             'next'      => Election::nextStep($steps),
             'election'  => $election,
             'positions' => Election::ballot($this->pdo(), (int) $election['id']),
+            'groups'    => VoterGroups::all($this->pdo(), (int) $election['id']),
+            'labels'    => VoterGroups::labels($election),
             'turnout'   => $stmt->fetch(),
             'state'     => Election::votingState($election),
             'blockers'  => $election['status'] === 'draft' ? Election::blockers($this->pdo(), $election) : [],
@@ -123,6 +156,9 @@ final class ElectionController extends Controller
             'starts_at'   => $this->toInput($election['starts_at']),
             'ends_at'     => $this->toInput($election['ends_at']),
             'live_results' => (string) $election['live_results'],
+            'type'        => $election['type'],
+            'weighted'    => (string) $election['weighted'],
+            'quorum'      => (string) ($election['quorum_percent'] ?? ''),
         ]);
     }
 
@@ -137,8 +173,8 @@ final class ElectionController extends Controller
             return;
         }
 
-        $this->pdo()->prepare('UPDATE elections SET title = ?, description = ?, starts_at = ?, ends_at = ?, live_results = ? WHERE id = ?')
-            ->execute([...$this->columns($data), $election['id']]);
+        $this->pdo()->prepare('UPDATE elections SET title = ?, description = ?, starts_at = ?, ends_at = ?, live_results = ?, weighted = ?, quorum_percent = ?, type = ? WHERE id = ?')
+            ->execute([...$this->columns($data), $data['type'], $election['id']]);
 
         $this->audit($user, 'election.updated', "election {$election['id']}");
         View::flash('Election saved.');
@@ -193,8 +229,15 @@ final class ElectionController extends Controller
             'starts_at'   => $this->input('starts_at'),
             'ends_at'     => $this->input('ends_at'),
             'live_results' => $this->input('live_results') === '1' ? '1' : '0',
+            'type'        => ElectionTypes::exists($this->input('type')) ? $this->input('type') : 'general',
+            'weighted'    => $this->input('weighted') === '1' ? '1' : '0',
+            'quorum'      => trim($this->input('quorum')),
+            'add_suggested' => $this->input('add_suggested') === '1' ? '1' : '0',
         ];
         $errors = [];
+        if ($data['quorum'] !== '' && (!ctype_digit($data['quorum']) || (int) $data['quorum'] < 1 || (int) $data['quorum'] > 100)) {
+            $errors['quorum'] = 'Enter a percentage from 1 to 100, or leave it empty for no quorum.';
+        }
 
         if ($data['title'] === '' || mb_strlen($data['title']) > 200) {
             $errors['title'] = 'Enter a title (up to 200 characters).';
@@ -223,6 +266,8 @@ final class ElectionController extends Controller
             $this->parseDate($data['starts_at'])?->format('Y-m-d H:i:s'),
             $this->parseDate($data['ends_at'])?->format('Y-m-d H:i:s'),
             (int) $data['live_results'],
+            (int) $data['weighted'],
+            $data['quorum'] !== '' ? (int) $data['quorum'] : null,
         ];
     }
 
